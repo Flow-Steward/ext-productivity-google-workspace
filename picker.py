@@ -2,11 +2,24 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlsplit
 
 PICKER_SCOPE = "https://www.googleapis.com/auth/drive.file"
+_FIELDS = ("client_id", "picker_api_key", "picker_app_id", "picker_origin")
+MESSAGE_EMPTY_CONFIGURATION = (
+    "Google Picker configuration is unavailable: host passed empty oauth_configuration"
+)
+MESSAGE_INVALID_APP_ID = (
+    "Google Picker configuration is invalid: picker_app_id must contain digits only "
+    "(the numeric Google Cloud project number)"
+)
+MESSAGE_INVALID_ORIGIN = (
+    "Google Picker configuration is invalid: picker_origin must be a bare https origin "
+    "without path, query, fragment or credentials"
+)
 
 
 def _error(message: str) -> dict[str, Any]:
@@ -17,6 +30,17 @@ def _error(message: str) -> dict[str, Any]:
         "error": message,
         "errors": [{"code": "invalid_payload", "message": message}],
     }
+
+
+def _warn(message: str) -> None:
+    # The host keeps extension stderr in its logs. Only the diagnosis is written:
+    # field names, never configuration values.
+    print(f"google-workspace picker warning: {message}", file=sys.stderr)
+
+
+def _configuration_error(message: str) -> dict[str, Any]:
+    _warn(message)
+    return _error(message)
 
 
 def _mapping(value: Any) -> Mapping[str, Any]:
@@ -33,6 +57,8 @@ def handle_picker_bootstrap(payload: dict[str, Any]) -> dict[str, Any]:
     action = _mapping(payload.get("action"))
     connection = _mapping(_mapping(action.get("target")).get("connection"))
     configuration = _mapping(connection.get("oauth_configuration"))
+    if not configuration:
+        return _configuration_error(MESSAGE_EMPTY_CONFIGURATION)
     client_id = _text(configuration.get("client_id"), 512)
     developer_key = _text(configuration.get("picker_api_key"), 512)
     app_id = _text(configuration.get("picker_app_id"), 64)
@@ -53,8 +79,16 @@ def handle_picker_bootstrap(payload: dict[str, Any]) -> dict[str, Any]:
         )
     except ValueError:
         valid_origin = False
-    if not all((client_id, developer_key, app_id, valid_origin)) or not app_id.isdigit():
-        return _error("Google Picker configuration is unavailable")
+    values = dict(zip(_FIELDS, (client_id, developer_key, app_id, origin), strict=True))
+    missing = [name for name in _FIELDS if not values[name]]
+    if missing:
+        return _configuration_error(
+            "Google Picker configuration is incomplete: missing or empty " + ", ".join(missing)
+        )
+    if not app_id.isdigit():
+        return _configuration_error(MESSAGE_INVALID_APP_ID)
+    if not valid_origin:
+        return _configuration_error(MESSAGE_INVALID_ORIGIN)
     return {
         "ok": True,
         "result": {

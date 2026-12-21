@@ -11,6 +11,8 @@ from urllib.request import Request
 
 from flowsteward_extension_sdk import PinnedPeerError, open_pinned_url, parse_retry_after
 
+from google_api_errors import google_error_message
+
 from .errors import SheetsExtensionError
 
 SHEETS_API_ORIGIN = "https://sheets.googleapis.com"
@@ -394,7 +396,7 @@ def _http_error(status: int, raw: bytes) -> SheetsExtensionError:
         code = "google_file_not_found"
     else:
         code = "provider_unavailable"
-    return SheetsExtensionError(code, "Google Sheets rejected the request")
+    return SheetsExtensionError(code, google_error_message("Google Sheets", status, raw))
 
 
 def _safe_error_reasons(raw: bytes) -> set[str]:
