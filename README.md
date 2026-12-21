@@ -8,7 +8,7 @@ Setup requires your own Google Cloud OAuth web application, enabled service APIs
 
 ## Connection model
 
-This is extension version 0.4.1. It requires Flow Steward Core 0.9.24 or later. OAuth configuration and every authorization are project-scoped.
+This is extension version 0.4.4. It requires Flow Steward Core 0.9.24 or later. OAuth configuration and every authorization are project-scoped.
 `google_gmail_account`, `google_drive_account`, and `google_sheets_account` are
 separate connections with separate tokens and grants. No default Google account exists:
 every workflow operation requires an explicit compatible connection.
@@ -121,6 +121,14 @@ Every step explicitly selects one compatible account. Picker is the interactive 
 for files, folders, and spreadsheets; typed upstream IDs remain available for dynamic
 workflows. Picker works with My Drive and Shared Drive resources visible to the
 selected account and the `drive.file` grant.
+
+When the Picker cannot start, the error names the cause: the host passed an empty
+OAuth configuration, which fields (by name) are missing, a non-numeric Picker App ID,
+or an origin that is not a bare HTTPS origin. The same diagnosis goes to the extension
+log without any configuration value. A rejected Drive or Sheets request reports the
+HTTP status and Google's `error.status` and `error.message` (keys, tokens and URLs
+removed, length capped); a 403 or 404 adds that a `drive.file` file must first be
+granted through the Picker.
 
 Drive exposes exactly:
 

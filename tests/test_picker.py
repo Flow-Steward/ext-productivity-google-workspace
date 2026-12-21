@@ -58,36 +58,110 @@ def test_picker_bootstrap_projects_only_declared_browser_configuration() -> None
     assert "must-not-leak" not in repr(response)
 
 
+SECRET_VALUES = (
+    "picker-client.apps.googleusercontent.com",
+    "AIza-picker-browser-key",
+    "123456789",
+    "flow-steward.example.test",
+)
+
+
+def _error_response(message: str) -> dict:
+    return {
+        "ok": False,
+        "result": {},
+        "error_code": "invalid_payload",
+        "error": message,
+        "errors": [{"code": "invalid_payload", "message": message}],
+    }
+
+
 @pytest.mark.parametrize(
-    "configuration",
+    ("configuration", "message"),
     [
-        {"client_id": ""},
-        {"picker_api_key": ""},
-        {"picker_app_id": "not-numeric"},
-        {"picker_origin": "http://flow-steward.example.test"},
-        {"picker_origin": "https://user@example.test"},
-        {"picker_origin": "https://example.test/path"},
-        {"picker_origin": "https://example.test?query=1"},
-        {"picker_origin": "https://[invalid"},
+        (
+            {"client_id": ""},
+            "Google Picker configuration is incomplete: missing or empty client_id",
+        ),
+        (
+            {"picker_api_key": ""},
+            "Google Picker configuration is incomplete: missing or empty picker_api_key",
+        ),
+        (
+            {"picker_app_id": "not-numeric"},
+            (
+                "Google Picker configuration is invalid: picker_app_id must contain digits only "
+                "(the numeric Google Cloud project number)"
+            ),
+        ),
+        *(
+            (
+                {"picker_origin": origin},
+                (
+                    "Google Picker configuration is invalid: picker_origin must be a bare "
+                    "https origin without path, query, fragment or credentials"
+                ),
+            )
+            for origin in (
+                "http://flow-steward.example.test",
+                "https://user@example.test",
+                "https://example.test/path",
+                "https://example.test?query=1",
+                "https://[invalid",
+            )
+        ),
     ],
 )
-def test_picker_bootstrap_fails_closed_for_invalid_configuration(configuration) -> None:
+def test_picker_bootstrap_fails_closed_with_specific_diagnosis(
+    configuration, message, capsys
+) -> None:
     import picker
 
     response = picker.handle_picker_bootstrap(_payload(**configuration))
 
-    assert response == {
-        "ok": False,
-        "result": {},
-        "error_code": "invalid_payload",
-        "error": "Google Picker configuration is unavailable",
-        "errors": [
-            {
-                "code": "invalid_payload",
-                "message": "Google Picker configuration is unavailable",
-            }
-        ],
+    assert response == _error_response(message)
+    log = capsys.readouterr().err
+    assert log == f"google-workspace picker warning: {message}\n"
+    for value in SECRET_VALUES:
+        assert value not in repr(response)
+        assert value not in log
+
+
+@pytest.mark.parametrize("configuration", [None, {}, "not-a-mapping"])
+def test_picker_bootstrap_reports_empty_host_configuration(configuration, capsys) -> None:
+    import picker
+
+    payload = _payload()
+    connection = payload["action"]["target"]["connection"]
+    if configuration is None:
+        del connection["oauth_configuration"]
+    else:
+        connection["oauth_configuration"] = configuration
+
+    response = picker.handle_picker_bootstrap(payload)
+
+    message = "Google Picker configuration is unavailable: host passed empty oauth_configuration"
+    assert response == _error_response(message)
+    assert capsys.readouterr().err == f"google-workspace picker warning: {message}\n"
+
+
+def test_picker_bootstrap_lists_every_missing_field_by_name_only(capsys) -> None:
+    import picker
+
+    payload = _payload()
+    payload["action"]["target"]["connection"]["oauth_configuration"] = {
+        "picker_api_key": "AIza-picker-browser-key",
     }
+
+    response = picker.handle_picker_bootstrap(payload)
+
+    assert response["error"] == (
+        "Google Picker configuration is incomplete: missing or empty "
+        "client_id, picker_app_id, picker_origin"
+    )
+    log = capsys.readouterr().err
+    assert "AIza-picker-browser-key" not in repr(response)
+    assert "AIza-picker-browser-key" not in log
 
 
 def test_picker_bootstrap_does_not_read_undeclared_legacy_locations() -> None:

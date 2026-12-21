@@ -13,6 +13,8 @@ from urllib.request import Request
 
 from flowsteward_extension_sdk import PinnedPeerError, open_pinned_url, parse_retry_after
 
+from google_api_errors import google_error_message
+
 from .config import (
     DEFAULT_UPLOAD_OPERATION_TIMEOUT_SECONDS,
     MAX_UPLOAD_OPERATION_TIMEOUT_SECONDS,
@@ -986,7 +988,7 @@ def _http_error(status: int, raw: bytes) -> DriveExtensionError:
         code = "google_file_not_found"
     else:
         code = "provider_unavailable"
-    return DriveExtensionError(code, "Google Drive rejected the request")
+    return DriveExtensionError(code, google_error_message("Google Drive", status, raw))
 
 
 def _safe_error_reasons(raw: bytes) -> set[str]:
