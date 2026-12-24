@@ -9,7 +9,7 @@ def test_operator_readme_documents_drive_sheets_security_and_lifecycle() -> None
     readme = (BUNDLE_ROOT / "README.md").read_text()
 
     for required in (
-        "version 0.4.4",
+        "version 0.4.5",
         "https://www.googleapis.com/auth/gmail.modify",
         "https://www.googleapis.com/auth/drive.file",
         "https://www.googleapis.com/auth/userinfo.email",

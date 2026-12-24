@@ -426,7 +426,7 @@ def test_drive_and_sheets_static_contracts_publish_exact_boundaries() -> None:
         "maximum_seconds": 3600,
         "headroom_seconds": 30,
     }
-    assert manifest["version"] == "0.4.4"
+    assert manifest["version"] == "0.4.5"
     write_inputs = operations["write_google_sheet"]["inputs"]
     mode = next(item for item in write_inputs if item["name"] == "mode")
     assert mode["schema"]["enum"] == ["create", "overwrite", "update"]

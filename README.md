@@ -8,7 +8,7 @@ Setup requires your own Google Cloud OAuth web application, enabled service APIs
 
 ## Connection model
 
-This is extension version 0.4.4. It requires Flow Steward Core 0.9.24 or later. OAuth configuration and every authorization are project-scoped.
+This is extension version 0.4.5. It requires Flow Steward Core 0.9.24 or later. OAuth configuration and every authorization are project-scoped.
 `google_gmail_account`, `google_drive_account`, and `google_sheets_account` are
 separate connections with separate tokens and grants. No default Google account exists:
 every workflow operation requires an explicit compatible connection.
@@ -129,6 +129,15 @@ log without any configuration value. A rejected Drive or Sheets request reports 
 HTTP status and Google's `error.status` and `error.message` (keys, tokens and URLs
 removed, length capped); a 403 or 404 adds that a `drive.file` file must first be
 granted through the Picker.
+
+The Picker's Google sign-in request always ends. Flow Steward pages use the
+`same-origin-allow-popups` opener policy, so Google sign-in cannot always tell when its
+popup is closed; after 120 seconds without an answer the request fails with
+`google_picker_authorization_timeout` and the Picker button can be used again. When
+Google does report the outcome, the request fails at once:
+`google_picker_authorization_cancelled` (popup closed), `google_picker_popup_blocked`
+(popup could not open) or `google_picker_authorization_failed`. A late answer after the
+request has ended is ignored.
 
 Drive exposes exactly:
 
