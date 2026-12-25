@@ -5,11 +5,11 @@ kind: tool_provider
 version: 0.5.0
 display_name: Google Workspace
 description: |-
-  Google Workspace connects Gmail, Google Drive and Google Sheets to Flow Steward workflows. Search and read Gmail messages, retrieve attachments, organize messages with labels, change read or starred flags, move messages to trash and send email. Search Drive files available to the app, download files or supported native exports, and upload workflow files to a selected folder. Read a Sheets range into a dataset, create a spreadsheet, replace a selected rectangle or append rows to a table.
+  Google Workspace connects Gmail, Google Drive and Google Sheets to Flow Steward workflows. Search and read Gmail messages, retrieve attachments, organize messages with labels, change read or starred flags, move messages to trash and send email. Search Drive files available to the app, download files or supported native exports, and upload workflow files to a selected folder. Read a Sheets range into a dataset, create a spreadsheet, replace a selected rectangle, append rows to a table or colour cells.
 
   Combine these operations for invoice intake, document processing and reporting. Retrieve an email attachment, extract its contents in another step, save the resulting document to Drive and append records to Sheets. Every step selects a compatible project connection, allowing several accounts to participate in a workflow.
 
-  Setup requires your own Google Cloud OAuth web application, enabled service APIs and the Flow Steward redirect URI. Authorize Gmail, Drive and Sheets separately; optional Google Picker configuration enables interactive file selection. File access follows each account's authorization. The extension covers these specific operations rather than every Workspace feature: attachments on sent email, Drive sharing and spreadsheet formatting are outside its scope. Sheets writes store values as data, including formula-looking strings.
+  Setup requires your own Google Cloud OAuth web application, enabled service APIs and the Flow Steward redirect URI. Authorize Gmail, Drive and Sheets separately; optional Google Picker configuration enables interactive file selection. File access follows each account's authorization. The extension covers these specific operations rather than every Workspace feature: attachments on sent email, Drive sharing and spreadsheet formatting beyond cell colours and bold are outside its scope. Sheets writes store values as data, including formula-looking strings.
 vendor: {name: Flow Steward, support_url: 'https://github.com/Flow-Steward/ext-productivity-google-workspace/issues'}
 listing:
   category: productivity
@@ -59,6 +59,7 @@ external_effects:
   - {operation_id: write_google_sheet, effect_kind: spreadsheet_write, channel: google_sheets, idempotency: required, test_mode_behavior: suppress}
   - {operation_id: append_google_sheet_rows, effect_kind: spreadsheet_append, channel: google_sheets, idempotency: required, test_mode_behavior: suppress}
   - {operation_id: transition_google_sheet_row, effect_kind: spreadsheet_write, channel: google_sheets, idempotency: required, test_mode_behavior: suppress}
+  - {operation_id: format_google_sheet_range, effect_kind: spreadsheet_write, channel: google_sheets, idempotency: required, test_mode_behavior: suppress}
 runtime_grants:
   resources:
     project_connection: {scope: owning_extension}

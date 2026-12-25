@@ -29,6 +29,7 @@ DRIVE_MODULES = {
 }
 SHEETS_MODULES = {
     "errors",
+    "formatting",
     "operations",
     "queue",
     "ranges",

@@ -59,6 +59,7 @@ def test_operator_readme_lists_exact_drive_and_sheets_operations_and_non_goals()
         "write_google_sheet",
         "append_google_sheet_rows",
         "transition_google_sheet_row",
+        "format_google_sheet_range",
     ):
         assert f"`{operation_id}`" in readme
     for non_goal in (

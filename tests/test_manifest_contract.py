@@ -80,6 +80,17 @@ DRIVE_SHEETS_FIELDS = {
         "status_cell",
         "claim_marker",
     },
+    "format_google_sheet_range": {
+        "connection_ref",
+        "spreadsheet_id",
+        "sheet_id",
+        "sheet_title",
+        "range",
+        "background_color",
+        "text_color",
+        "bold",
+        "clear_format",
+    },
 }
 
 
@@ -149,6 +160,7 @@ def test_static_contract_surfaces_match_closed_runtime_registry_exactly() -> Non
         "write_google_sheet",
         "append_google_sheet_rows",
         "transition_google_sheet_row",
+        "format_google_sheet_range",
     }
     queries = _yaml("contracts/resource_queries.yaml")["queries"]
     assert {row["query_id"] for row in queries} == {
@@ -191,6 +203,7 @@ def test_static_contract_surfaces_match_closed_runtime_registry_exactly() -> Non
         "write_google_sheet",
         "append_google_sheet_rows",
         "transition_google_sheet_row",
+        "format_google_sheet_range",
     }
     assert {
         action_id
@@ -418,6 +431,7 @@ def test_drive_and_sheets_static_contracts_publish_exact_boundaries() -> None:
             "write_google_sheet",
             "append_google_sheet_rows",
             "transition_google_sheet_row",
+            "format_google_sheet_range",
         }
     )
     assert manifest["entrypoint"]["timeout_policy"] == {

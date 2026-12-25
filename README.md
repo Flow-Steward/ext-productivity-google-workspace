@@ -1,10 +1,10 @@
 # Google Workspace
 
-Google Workspace connects Gmail, Google Drive and Google Sheets to Flow Steward workflows. Search and read Gmail messages, retrieve attachments, organize messages with labels, change read or starred flags, move messages to trash and send email. Search Drive files available to the app, download files or supported native exports, and upload workflow files to a selected folder. Read a Sheets range into a dataset, create a spreadsheet, replace a selected rectangle or append rows to a table.
+Google Workspace connects Gmail, Google Drive and Google Sheets to Flow Steward workflows. Search and read Gmail messages, retrieve attachments, organize messages with labels, change read or starred flags, move messages to trash and send email. Search Drive files available to the app, download files or supported native exports, and upload workflow files to a selected folder. Read a Sheets range into a dataset, create a spreadsheet, replace a selected rectangle, append rows to a table or colour cells.
 
 Combine these operations for invoice intake, document processing and reporting. Retrieve an email attachment, extract its contents in another step, save the resulting document to Drive and append records to Sheets. Every step selects a compatible project connection, allowing several accounts to participate in a workflow.
 
-Setup requires your own Google Cloud OAuth web application, enabled service APIs and the Flow Steward redirect URI. Authorize Gmail, Drive and Sheets separately; optional Google Picker configuration enables interactive file selection. File access follows each account's authorization. The extension covers these specific operations rather than every Workspace feature: attachments on sent email, Drive sharing and spreadsheet formatting are outside its scope. Sheets writes store values as data, including formula-looking strings.
+Setup requires your own Google Cloud OAuth web application, enabled service APIs and the Flow Steward redirect URI. Authorize Gmail, Drive and Sheets separately; optional Google Picker configuration enables interactive file selection. File access follows each account's authorization. The extension covers these specific operations rather than every Workspace feature: attachments on sent email, Drive sharing and spreadsheet formatting beyond cell colours and bold are outside its scope. Sheets writes store values as data, including formula-looking strings.
 
 ## Connection model
 
@@ -163,6 +163,9 @@ Sheets exposes exactly:
 
 - `transition_google_sheet_row`: claim a `Ready` row for processing and mark the
   claimed row `Done` after success, including after sorting whole rows.
+- `format_google_sheet_range` (**Format sheet cells**) — sets the background colour,
+  text colour or bold style of one A1 range, or resets its formatting. See
+  [Format sheet cells](#format-sheet-cells).
 
 Sheets writes use `RAW`, so formula-looking strings are stored as data rather than
 being evaluated through `USER_ENTERED`. Reads cap preview at 100 rows. Full reads are
@@ -196,6 +199,33 @@ completes. Allow the temporary value in status validation if the column uses a
 dropdown. A failed business step leaves its claim visible for investigation.
 Return that status to `Ready` only after determining that the row can safely be
 retried.
+
+### Format sheet cells
+
+**Format sheet cells** (`format_google_sheet_range`) changes the look of one range on a
+selected sheet, for example to colour a row red when sending an email for it failed. It
+sends one Google Sheets `spreadsheets.batchUpdate` request with a single `repeatCell`
+request and needs no scope beyond `drive.file`, so it works on any spreadsheet created by
+the app or selected with Google Picker.
+
+- Select the spreadsheet like **Write Google Sheet** does, and exactly one of `sheet_id`
+  (the `gid` number in the sheet URL) or `sheet_title`.
+- `range` is an A1 range without a sheet name: `A20:Q20` (cells), `20:20` (the whole row
+  20), `A:C` (whole columns), `A2:Q` (columns A to Q from row 2 down) or one cell such as
+  `B3`. A sheet-qualified range (`Sheet1!A1`), `$` anchors, reversed bounds or a range
+  beyond the sheet's grid is refused with `invalid_payload`.
+- `background_color` and `text_color` take hex `#RRGGBB` values; `bold` takes true or
+  false. Only the properties you give are changed: the other formatting of the cells stays.
+- `clear_format: true` resets all formatting of the range; colours and bold given in the
+  same step are then applied on the cleared cells.
+- Give at least one of `background_color`, `text_color`, `bold` or `clear_format`.
+- Example: colour row 20 red with `range: "20:20"` and `background_color: "#F4CCCC"`.
+- The result contains `spreadsheet_id`, `sheet_id` and the normalized `range`.
+
+Formatting is an external effect: a workflow test run validates the inputs and returns
+`external_effect_status: suppressed` without contacting Google. Applying the same
+formatting again gives the same result, so a `timeout_unknown` answer can be retried
+safely.
 
 ### Send email
 
@@ -247,7 +277,8 @@ artifact-only with a 20 MiB policy ceiling.
 ## Deliberate non-goals
 
 This release provides no generic Google API or raw HTTP operation, Drive sharing or
-permission management, Sheets formatting, formula execution, Apps Script, hidden
+permission management, Sheets formatting beyond cell colours and bold (borders,
+number formats, conditional formatting, merges), formula execution, Apps Script, hidden
 history/snapshot behavior, or generic file conversion. CSV/XLSX/JSON/Parquet
 transformation belongs to the tabular/data plane, not this extension.
 

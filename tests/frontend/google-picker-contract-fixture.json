@@ -16,6 +16,7 @@
     {"operation_id": "read_google_sheet", "field_name": "spreadsheet_id", "button_label": "Choose spreadsheet with Google Picker", "error_message": "Google Picker could not apply the selected spreadsheet. Reopen it and try again.", "resource_kind": "spreadsheet"},
     {"operation_id": "write_google_sheet", "field_name": "destination_folder_id", "button_label": "Choose folder with Google Picker", "error_message": "Google Picker could not apply the selected folder. Reopen it and try again.", "resource_kind": "folder"},
     {"operation_id": "write_google_sheet", "field_name": "spreadsheet_id", "button_label": "Choose spreadsheet with Google Picker", "error_message": "Google Picker could not apply the selected spreadsheet. Reopen it and try again.", "resource_kind": "spreadsheet"},
+    {"operation_id": "format_google_sheet_range", "field_name": "spreadsheet_id", "button_label": "Choose spreadsheet with Google Picker", "error_message": "Google Picker could not apply the selected spreadsheet. Reopen it and try again.", "resource_kind": "spreadsheet"},
     {"operation_id": "append_google_sheet_rows", "field_name": "spreadsheet_id", "button_label": "Choose spreadsheet with Google Picker", "error_message": "Google Picker could not apply the selected spreadsheet. Reopen it and try again.", "resource_kind": "spreadsheet"}
   ]
 }

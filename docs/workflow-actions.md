@@ -178,6 +178,23 @@ Inputs:
 
 Result fields: `spreadsheet_id`, `sheet_id`, `web_view_link`, `row_count`, `column_count`.
 
+## Format sheet cells (`format_google_sheet_range`)
+
+Set the background colour, text colour or bold style of one A1 range on a selected sheet, or reset its formatting. Create and authorize a Google Sheets project connection, then select it for this step. Select existing files and folders with Google Picker so the app can access them. Test runs validate the inputs but do not change the spreadsheet. Example: Colour row 20 red when an email fails with range "20:20" and background_color "#F4CCCC".
+
+Inputs:
+
+- `spreadsheet_id`: Select an app-authorized spreadsheet with Google Picker or map its ID.
+- `sheet_id`: Numeric sheet tab ID (the gid in the sheet URL), zero or greater. Provide exactly one of sheet_id or sheet_title.
+- `sheet_title`: Exact sheet tab title. Provide exactly one of sheet_title or sheet_id.
+- `range`: A1 range on the selected sheet, without a sheet name: "A20:Q20" for cells, "20:20" for the whole row 20, "A:C" for whole columns or "A2:Q" for columns A to Q from row 2 down.
+- `background_color`: Optional cell background colour as hex #RRGGBB. Example: "#F4CCCC" (light red).
+- `text_color`: Optional text colour as hex #RRGGBB. Example: "#990000" (dark red).
+- `bold`: Optional. Set true to make the text bold or false to remove bold. Leave empty to keep it.
+- `clear_format`: Optional. Set true to reset all formatting of the range first; colours and bold given in this step are then applied. Provide at least one of background_color, text_color, bold or clear_format.
+
+Result fields: `spreadsheet_id`, `sheet_id`, `range`.
+
 ## Append Google Sheet rows (`append_google_sheet_rows`)
 
 Append RAW rows after one selected logical table using a stable chunk marker. Create and authorize a Google Sheets project connection, then select it for this step. Select existing files and folders with Google Picker so the app can access them. Example: Append processed order rows after the logical table in A:D without replacing its existing rows.

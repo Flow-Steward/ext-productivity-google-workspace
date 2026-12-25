@@ -50,4 +50,4 @@ connection_types:
       type: object
       additionalProperties: false
       properties: {access_token: {type: string}}
-    capabilities: [read_google_sheet, write_google_sheet, append_google_sheet_rows, transition_google_sheet_row]
+    capabilities: [read_google_sheet, write_google_sheet, append_google_sheet_rows, transition_google_sheet_row, format_google_sheet_range]
