@@ -1,14 +1,14 @@
 # Google Workspace
 
-Google Workspace connects Gmail, Google Drive and Google Sheets to Flow Steward workflows. Search and read Gmail messages, retrieve attachments, organize messages with labels, change read or starred flags and move messages to trash. Search Drive files available to the app, download files or supported native exports, and upload workflow files to a selected folder. Read a Sheets range into a dataset, create a spreadsheet, replace a selected rectangle or append rows to a table.
+Google Workspace connects Gmail, Google Drive and Google Sheets to Flow Steward workflows. Search and read Gmail messages, retrieve attachments, organize messages with labels, change read or starred flags, move messages to trash and send email. Search Drive files available to the app, download files or supported native exports, and upload workflow files to a selected folder. Read a Sheets range into a dataset, create a spreadsheet, replace a selected rectangle or append rows to a table.
 
 Combine these operations for invoice intake, document processing and reporting. Retrieve an email attachment, extract its contents in another step, save the resulting document to Drive and append records to Sheets. Every step selects a compatible project connection, allowing several accounts to participate in a workflow.
 
-Setup requires your own Google Cloud OAuth web application, enabled service APIs and the Flow Steward redirect URI. Authorize Gmail, Drive and Sheets separately; optional Google Picker configuration enables interactive file selection. File access follows each account's authorization. The extension covers these specific operations rather than every Workspace feature: Gmail sending, Drive sharing and spreadsheet formatting are outside its scope. Sheets writes store values as data, including formula-looking strings.
+Setup requires your own Google Cloud OAuth web application, enabled service APIs and the Flow Steward redirect URI. Authorize Gmail, Drive and Sheets separately; optional Google Picker configuration enables interactive file selection. File access follows each account's authorization. The extension covers these specific operations rather than every Workspace feature: attachments on sent email, Drive sharing and spreadsheet formatting are outside its scope. Sheets writes store values as data, including formula-looking strings.
 
 ## Connection model
 
-This is extension version 0.4.5. It requires Flow Steward Core 0.9.24 or later. OAuth configuration and every authorization are project-scoped.
+This is extension version 0.5.0. It requires Flow Steward Core 0.9.24 or later. OAuth configuration and every authorization are project-scoped.
 `google_gmail_account`, `google_drive_account`, and `google_sheets_account` are
 separate connections with separate tokens and grants. No default Google account exists:
 every workflow operation requires an explicit compatible connection.
@@ -69,7 +69,11 @@ New or reauthorized accounts request `openid` and Google's canonical
 `https://www.googleapis.com/auth/userinfo.email` scope for stable Google subject
 matching. Service access is incremental:
 
-- Gmail uses only `https://www.googleapis.com/auth/gmail.modify`.
+- Gmail requests `https://www.googleapis.com/auth/gmail.modify` and, for sending,
+  `https://www.googleapis.com/auth/gmail.send`. `gmail.send` is an optional connection
+  scope: only **Send email** requires it, so a connection authorized before 0.5.0 keeps
+  working for every other Gmail operation. Reconnect such a connection and allow sending
+  before a workflow uses **Send email**.
 - Drive and Sheets share only `https://www.googleapis.com/auth/drive.file`.
 - No broad Drive, `spreadsheets`, or combined browser scope is requested.
 
@@ -192,6 +196,31 @@ completes. Allow the temporary value in status validation if the column uses a
 dropdown. A failed business step leaves its claim visible for investigation.
 Return that status to `Ready` only after determining that the row can safely be
 retried.
+
+### Send email
+
+**Send email** (`send_gmail_message`) sends one new email from the selected Gmail account
+through the Gmail API `users.messages.send` method. Gmail sets the sender to the connected
+account and keeps a copy in its Sent folder.
+
+- `to` is a JSON array of addresses, such as `["customer@example.com"]` or
+  `["Ann Lee <ann@example.com>"]`; `cc` and `bcc` are optional arrays. One address per
+  item, at most 100 recipients in total. An address repeated in one list is sent once.
+- `reply_to` is an optional single address.
+- `subject` (up to 500 characters) and `text_body` are required. An optional `html_body`
+  adds an HTML version; mail clients that show HTML display it instead of the text.
+- Address and subject values must not contain line breaks or control characters, so a
+  mapped value cannot add email headers. The encoded email is limited to 5 MiB. This
+  release sends no attachments.
+- The result contains Gmail's `message_id` and `thread_id`.
+
+Sending is an external effect that cannot be undone. A workflow test run validates the
+inputs and returns `external_effect_status: suppressed` with empty IDs; it never sends.
+If Gmail does not answer in time, the result is `timeout_unknown`: the email may have been
+sent, so check the Sent folder before running the step again. Flow Steward refuses a
+connection without the `gmail.send` grant before the step runs; if Google rejects the
+grant, the step fails with `authorization_required`. In both cases reconnect the account
+on the **Gmail** tab and allow Flow Steward to send email.
 
 ### New Gmail email trigger
 

@@ -143,6 +143,18 @@ actions:
     result_fields: [results, external_effect_status, definitely_no_external_effect]
     error_codes: [invalid_payload, invalid_connection, authorization_required, gmail_api_disabled, rate_limited, provider_unavailable, network_failure, message_not_found, timeout_unknown, internal_error]
     description: "Move selected Gmail messages to Trash. Create and authorize a Gmail project connection, then select it for this step. Example: Move duplicate invoice messages to Trash after reviewing the selected message IDs."
+  - action_id: send_gmail_message
+    title: Send email
+    required_scopes: [extension:invoke]
+    handler: {mode: extension}
+    command_type: invoke_extension_action
+    mutates_platform: true
+    workflow_visible: true
+    test_mode_behavior: suppress
+    parameters: [{name: connection_ref, type: connection_ref, required: true, description: "Select the saved project connection for this operation. Credentials belong in the connection, not in the step input."}, {name: to, type: array, required: true, description: "JSON array of recipient addresses, such as [\"customer@example.com\"] or [\"Ann Lee <ann@example.com>\"]. At most 100 recipients across to, cc and bcc."}, {name: cc, type: array, required: false, description: "Optional JSON array of copy recipient addresses."}, {name: bcc, type: array, required: false, description: "Optional JSON array of blind copy recipient addresses. Other recipients do not see them."}, {name: reply_to, type: string, required: false, description: "Optional single address that replies should go to."}, {name: subject, type: string, required: true, description: "Email subject, up to 500 characters, on one line."}, {name: text_body, type: string, required: true, description: "Plain-text email body. Always required so every mail client can show the email."}, {name: html_body, type: string, required: false, description: "Optional HTML version of the body. Mail clients that show HTML display it instead of the plain text."}]
+    result_fields: [message_id, thread_id, external_effect_status, definitely_no_external_effect]
+    error_codes: [invalid_payload, invalid_connection, authorization_required, gmail_api_disabled, mailbox_unusable, rate_limited, provider_unavailable, network_failure, timeout_unknown, internal_error]
+    description: "Send one plain-text email, optionally with an HTML version, from the selected Gmail account. Create and authorize a Gmail project connection that allows sending, then select it for this step. Test runs validate the email but do not send it. Example: Send an order confirmation to [\"customer@example.com\"] with subject \"Order received\"."
   - action_id: search_drive_files
     title: Search Google Drive files
     required_scopes: [extension:invoke]

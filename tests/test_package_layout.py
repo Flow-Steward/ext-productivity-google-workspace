@@ -11,6 +11,7 @@ GMAIL_MODULES = {
     "mutations",
     "operations",
     "search",
+    "send",
     "transport",
     "trigger",
     "validation",

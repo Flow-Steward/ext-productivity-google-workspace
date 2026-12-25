@@ -88,6 +88,22 @@ Inputs:
 
 Result fields: `results`, `external_effect_status`, `definitely_no_external_effect`.
 
+## Send email (`send_gmail_message`)
+
+Send one plain-text email, optionally with an HTML version, from the selected Gmail account. Create and authorize a Gmail project connection that allows sending, then select it for this step. Test runs validate the email but do not send it. Example: Send an order confirmation to ["customer@example.com"] with subject "Order received".
+
+Inputs:
+
+- `to`: JSON array of recipient addresses, such as ["customer@example.com"] or ["Ann Lee <ann@example.com>"]. At most 100 recipients across to, cc and bcc.
+- `cc`: Optional JSON array of copy recipient addresses.
+- `bcc`: Optional JSON array of blind copy recipient addresses. Other recipients do not see them.
+- `reply_to`: Optional single address that replies should go to.
+- `subject`: Email subject, up to 500 characters, on one line.
+- `text_body`: Plain-text email body. Always required so every mail client can show the email.
+- `html_body`: Optional HTML version of the body. Mail clients that show HTML display it instead of the plain text.
+
+Result fields: `message_id`, `thread_id`, `external_effect_status`, `definitely_no_external_effect`.
+
 ## Search Google Drive files (`search_drive_files`)
 
 Search the app-visible Drive corpus with bounded typed filters and a filter-bound cursor. Create and authorize a Google Drive project connection, then select it for this step. Select existing files and folders with Google Picker so the app can access them. Example: Find PDF invoices in an app-authorized folder with mime_types=["application/pdf"].

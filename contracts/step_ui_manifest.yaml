@@ -19,6 +19,9 @@ forms:
   - operation_id: delete_messages
     title: Move Gmail messages to Trash
     fields: [{name: message_ids, widget_type: json, required: true, help_text: "JSON array of Gmail provider message IDs returned by search.", placeholder: "[\"<message_id from search>\"]", label: "Message ids"}]
+  - operation_id: send_gmail_message
+    title: Send email
+    fields: [{name: to, widget_type: json, required: true, help_text: "JSON array of recipient addresses, such as [\"customer@example.com\"] or [\"Ann Lee <ann@example.com>\"]. At most 100 recipients across to, cc and bcc.", placeholder: "[\"customer@example.com\"]", label: "To"}, {name: cc, widget_type: json, help_text: "Optional JSON array of copy recipient addresses.", placeholder: "[\"team@example.com\"]", label: "Cc"}, {name: bcc, widget_type: json, help_text: "Optional JSON array of blind copy recipient addresses. Other recipients do not see them.", placeholder: "[\"archive@example.com\"]", label: "Bcc"}, {name: reply_to, widget_type: text, help_text: "Optional single address that replies should go to.", placeholder: support@example.com, label: "Reply-To"}, {name: subject, widget_type: text, required: true, help_text: "Email subject, up to 500 characters, on one line.", placeholder: Order received, label: "Subject"}, {name: text_body, widget_type: textarea, required: true, help_text: "Plain-text email body. Always required so every mail client can show the email.", label: "Plain-text body"}, {name: html_body, widget_type: textarea, help_text: "Optional HTML version of the body. Mail clients that show HTML display it instead of the plain text.", label: "HTML body"}]
   - operation_id: search_drive_files
     title: Search Google Drive files
     fields:

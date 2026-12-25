@@ -2,20 +2,20 @@ manifest_version: 2
 lifecycle: {data_schema_version: 1, data_migrations: []}
 extension_id: flowsteward.google-workspace
 kind: tool_provider
-version: 0.4.5
+version: 0.5.0
 display_name: Google Workspace
 description: |-
-  Google Workspace connects Gmail, Google Drive and Google Sheets to Flow Steward workflows. Search and read Gmail messages, retrieve attachments, organize messages with labels, change read or starred flags and move messages to trash. Search Drive files available to the app, download files or supported native exports, and upload workflow files to a selected folder. Read a Sheets range into a dataset, create a spreadsheet, replace a selected rectangle or append rows to a table.
+  Google Workspace connects Gmail, Google Drive and Google Sheets to Flow Steward workflows. Search and read Gmail messages, retrieve attachments, organize messages with labels, change read or starred flags, move messages to trash and send email. Search Drive files available to the app, download files or supported native exports, and upload workflow files to a selected folder. Read a Sheets range into a dataset, create a spreadsheet, replace a selected rectangle or append rows to a table.
 
   Combine these operations for invoice intake, document processing and reporting. Retrieve an email attachment, extract its contents in another step, save the resulting document to Drive and append records to Sheets. Every step selects a compatible project connection, allowing several accounts to participate in a workflow.
 
-  Setup requires your own Google Cloud OAuth web application, enabled service APIs and the Flow Steward redirect URI. Authorize Gmail, Drive and Sheets separately; optional Google Picker configuration enables interactive file selection. File access follows each account's authorization. The extension covers these specific operations rather than every Workspace feature: Gmail sending, Drive sharing and spreadsheet formatting are outside its scope. Sheets writes store values as data, including formula-looking strings.
+  Setup requires your own Google Cloud OAuth web application, enabled service APIs and the Flow Steward redirect URI. Authorize Gmail, Drive and Sheets separately; optional Google Picker configuration enables interactive file selection. File access follows each account's authorization. The extension covers these specific operations rather than every Workspace feature: attachments on sent email, Drive sharing and spreadsheet formatting are outside its scope. Sheets writes store values as data, including formula-looking strings.
 vendor: {name: Flow Steward, support_url: 'https://github.com/Flow-Steward/ext-productivity-google-workspace/issues'}
 listing:
   category: productivity
   tags: [google, gmail, drive, sheets, email, files, spreadsheets]
   summary: |-
-    Read and organize Gmail, transfer Drive files, and read or update Google Sheets through explicitly selected project accounts.
+    Read, organize and send Gmail, transfer Drive files, and read or update Google Sheets through explicitly selected project accounts.
   setup_summary: |-
     Configure a Google Cloud OAuth Web application, enable the required service APIs, register Flow Steward’s callback URL and save the Client ID and Client Secret in the project Setup guide. Authorize each service connection separately; add restricted Picker credentials and a trusted origin if you want interactive file selection.
 features: [tool, action]
@@ -54,6 +54,7 @@ external_effects:
   - {operation_id: set_message_flags, effect_kind: mailbox_message_update, channel: gmail, idempotency: required, test_mode_behavior: suppress}
   - {operation_id: move_messages, effect_kind: mailbox_message_move, channel: gmail, idempotency: required, test_mode_behavior: suppress}
   - {operation_id: delete_messages, effect_kind: mailbox_message_trash, channel: gmail, idempotency: required, test_mode_behavior: suppress}
+  - {operation_id: send_gmail_message, effect_kind: email_send, channel: gmail, idempotency: required, test_mode_behavior: suppress}
   - {operation_id: upload_drive_file, effect_kind: drive_file_create, channel: google_drive, idempotency: required, test_mode_behavior: suppress}
   - {operation_id: write_google_sheet, effect_kind: spreadsheet_write, channel: google_sheets, idempotency: required, test_mode_behavior: suppress}
   - {operation_id: append_google_sheet_rows, effect_kind: spreadsheet_append, channel: google_sheets, idempotency: required, test_mode_behavior: suppress}
