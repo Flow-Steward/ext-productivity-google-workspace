@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import unicodedata
 from collections.abc import Mapping
 from email import policy
 from email.errors import HeaderParseError
@@ -23,6 +24,10 @@ MAX_TEXT_BODY_CHARS = 1024 * 1024
 MAX_HTML_BODY_CHARS = 2 * 1024 * 1024
 #: Gmail accepts larger messages, but this operation carries no attachments.
 MAX_RAW_MESSAGE_BYTES = 5 * 1024 * 1024
+#: Control characters (C0, DEL, C1 such as U+0085), line and paragraph separators
+#: (U+2028, U+2029) and lone surrogates. Any of them in a header could start a new
+#: header line in some reader, or makes the email unencodable.
+_FORBIDDEN_HEADER_CATEGORIES = frozenset({"Cc", "Zl", "Zp", "Cs"})
 SCOPE_MESSAGE = (
     "This Gmail connection is not allowed to send email. Reconnect it on the Gmail tab "
     "and allow Flow Steward to send email on your behalf."
@@ -81,6 +86,12 @@ def build_raw_message(operation_input: Mapping[str, Any]) -> str:
     to = _address_list(operation_input.get("to"), "to", required=True)
     cc = _address_list(operation_input.get("cc"), "cc", required=False)
     bcc = _address_list(operation_input.get("bcc"), "bcc", required=False)
+    # One address receives one copy: to wins over cc, cc wins over bcc. The limit
+    # counts the recipients left after this.
+    to_keys = {address.addr_spec.lower() for address in to}
+    cc = tuple(address for address in cc if address.addr_spec.lower() not in to_keys)
+    cc_keys = to_keys | {address.addr_spec.lower() for address in cc}
+    bcc = tuple(address for address in bcc if address.addr_spec.lower() not in cc_keys)
     if len(to) + len(cc) + len(bcc) > MAX_RECIPIENTS:
         raise GmailExtensionError(
             "invalid_payload", f"to, cc and bcc may contain at most {MAX_RECIPIENTS} addresses"
@@ -93,6 +104,26 @@ def build_raw_message(operation_input: Mapping[str, Any]) -> str:
     text_body = _body(operation_input.get("text_body"), "text_body", MAX_TEXT_BODY_CHARS, True)
     html_body = _body(operation_input.get("html_body"), "html_body", MAX_HTML_BODY_CHARS, False)
 
+    try:
+        raw_bytes = _assemble(to, cc, bcc, reply_to_address, subject, text_body, html_body)
+    except (UnicodeError, ValueError) as exc:
+        raise GmailExtensionError(
+            "invalid_payload", "The email could not be built from these values"
+        ) from exc
+    if len(raw_bytes) > MAX_RAW_MESSAGE_BYTES:
+        raise GmailExtensionError("invalid_payload", "The email is larger than 5 MiB")
+    return base64.urlsafe_b64encode(raw_bytes).decode("ascii")
+
+
+def _assemble(
+    to: tuple[Address, ...],
+    cc: tuple[Address, ...],
+    bcc: tuple[Address, ...],
+    reply_to_address: Address | None,
+    subject: str,
+    text_body: str,
+    html_body: str,
+) -> bytes:
     message = EmailMessage(policy=policy.SMTP)
     message["To"] = to
     if cc:
@@ -106,10 +137,7 @@ def build_raw_message(operation_input: Mapping[str, Any]) -> str:
     message.set_content(text_body, charset="utf-8")
     if html_body:
         message.add_alternative(html_body, subtype="html", charset="utf-8")
-    raw_bytes = message.as_bytes()
-    if len(raw_bytes) > MAX_RAW_MESSAGE_BYTES:
-        raise GmailExtensionError("invalid_payload", "The email is larger than 5 MiB")
-    return base64.urlsafe_b64encode(raw_bytes).decode("ascii")
+    return message.as_bytes()
 
 
 def _address_list(value: Any, field: str, *, required: bool) -> tuple[Address, ...]:
@@ -168,8 +196,9 @@ def _address(value: Any, field: str) -> Address:
 def _header_text(value: Any, field: str, limit: int) -> str:
     if not isinstance(value, str):
         raise GmailExtensionError("invalid_payload", f"{field} must be text")
-    # CR, LF and other control characters would let a value start a new header.
-    if any(ord(char) < 32 or ord(char) == 127 for char in value):
+    # CR, LF, other control characters and Unicode line separators would let a value
+    # start a new header; lone surrogates cannot be encoded at all.
+    if any(unicodedata.category(char) in _FORBIDDEN_HEADER_CATEGORIES for char in value):
         raise GmailExtensionError(
             "invalid_payload", f"{field} must not contain line breaks or control characters"
         )
@@ -188,12 +217,19 @@ def _body(value: Any, field: str, limit: int, required: bool) -> str:
         return ""
     if not isinstance(value, str):
         raise GmailExtensionError("invalid_payload", f"{field} must be text")
-    if not value.strip() and required:
-        raise GmailExtensionError("invalid_payload", f"{field} is required")
+    if not value.strip():
+        if required:
+            raise GmailExtensionError("invalid_payload", f"{field} is required")
+        # A blank HTML part would make mail clients show an empty email.
+        return ""
     if len(value) > limit:
         raise GmailExtensionError("invalid_payload", f"{field} exceeds {limit} characters")
     if "\x00" in value:
         raise GmailExtensionError("invalid_payload", f"{field} must not contain NUL characters")
+    if any(unicodedata.category(char) == "Cs" for char in value):
+        raise GmailExtensionError(
+            "invalid_payload", f"{field} contains an invalid character (lone surrogate)"
+        )
     return value
 
 

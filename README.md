@@ -235,13 +235,16 @@ account and keeps a copy in its Sent folder.
 
 - `to` is a JSON array of addresses, such as `["customer@example.com"]` or
   `["Ann Lee <ann@example.com>"]`; `cc` and `bcc` are optional arrays. One address per
-  item, at most 100 recipients in total. An address repeated in one list is sent once.
+  item. An address gets one copy: a repeat is dropped, and an address already in `to`
+  is dropped from `cc` and `bcc` (one in `cc` from `bcc`). At most 100 distinct recipients
+  in total. Addresses must be ASCII; write an internationalized domain in punycode (`xn--`).
 - `reply_to` is an optional single address.
 - `subject` (up to 500 characters) and `text_body` are required. An optional `html_body`
-  adds an HTML version; mail clients that show HTML display it instead of the text.
-- Address and subject values must not contain line breaks or control characters, so a
-  mapped value cannot add email headers. The encoded email is limited to 5 MiB. This
-  release sends no attachments.
+  adds an HTML version; mail clients that show HTML display it instead of the text. A blank
+  `html_body` is ignored.
+- Address and subject values must not contain line breaks (including U+2028 and U+2029)
+  or control characters, so a mapped value cannot add email headers. The encoded email is
+  limited to 5 MiB. This release sends no attachments.
 - The result contains Gmail's `message_id` and `thread_id`.
 
 Sending is an external effect that cannot be undone. A workflow test run validates the

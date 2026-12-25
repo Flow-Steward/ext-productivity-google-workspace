@@ -393,3 +393,139 @@ def test_unknown_input_fields_are_rejected() -> None:
     )
 
     assert response["error_code"] == "invalid_payload"
+
+
+# --- QA fixes: Unicode separators, surrogates, blank HTML, cross-field dedupe ---
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("subject", "Hello\u2028Bcc: victim@example.com"),
+        ("subject", "Hello\u2029X-Injected: 1"),
+        ("subject", "Hello\u0085X-Injected: 1"),
+        ("subject", "C1 control \u009b"),
+        ("subject", "Lone surrogate \ud800"),
+        ("to", ["Ann\u2028Lee <ann@example.com>"]),
+        ("cc", ["Team\u0085 <team@example.com>"]),
+        ("bcc", ["Arch\ud800 <archive@example.com>"]),
+        ("reply_to", "Support\u2029 <support@example.com>"),
+    ],
+)
+def test_unicode_line_separators_controls_and_surrogates_in_headers_are_invalid(
+    field: str, value
+) -> None:
+    with pytest.raises(GmailExtensionError) as exc_info:
+        build_raw_message({**BASE_INPUT, field: value})
+
+    assert exc_info.value.code == "invalid_payload"
+    assert "victim" not in exc_info.value.message
+
+
+@pytest.mark.parametrize("test_mode", [True, False])
+def test_unicode_separator_in_subject_is_invalid_payload_not_internal_error(
+    test_mode: bool,
+) -> None:
+    opener = RecordingOpener()
+    response = handle_payload(
+        _payload({**BASE_INPUT, "subject": "Order\u2028received"}, test_mode=test_mode),
+        transport_factory=lambda token: GmailTransport(token, opener=opener),
+    )
+
+    assert response["ok"] is False
+    assert response["error_code"] == "invalid_payload"
+    assert opener.requests == []
+
+
+@pytest.mark.parametrize("field", ["text_body", "html_body"])
+def test_lone_surrogate_in_body_is_invalid_payload(field: str) -> None:
+    surrogate = json.loads('"Thanks \\ud800 for your order"')
+    for test_mode in (True, False):
+        opener = RecordingOpener()
+        response = handle_payload(
+            _payload({**BASE_INPUT, field: surrogate}, test_mode=test_mode),
+            transport_factory=lambda token, opener=opener: GmailTransport(token, opener=opener),
+        )
+        assert response["error_code"] == "invalid_payload"
+        assert opener.requests == []
+
+
+def test_assembly_value_error_becomes_invalid_payload(monkeypatch) -> None:
+    from gmail import send
+
+    def broken(*_args, **_kwargs):
+        raise ValueError("header value appears to contain an embedded header")
+
+    monkeypatch.setattr(send, "_assemble", broken)
+    with pytest.raises(GmailExtensionError) as exc_info:
+        build_raw_message(BASE_INPUT)
+    assert exc_info.value.code == "invalid_payload"
+    assert "embedded" not in exc_info.value.message
+
+
+def test_assembly_unicode_error_becomes_invalid_payload(monkeypatch) -> None:
+    from gmail import send
+
+    def broken(*_args, **_kwargs):
+        raise UnicodeEncodeError("utf-8", "\ud800", 0, 1, "surrogates not allowed")
+
+    monkeypatch.setattr(send, "_assemble", broken)
+    with pytest.raises(GmailExtensionError) as exc_info:
+        build_raw_message(BASE_INPUT)
+    assert exc_info.value.code == "invalid_payload"
+
+
+@pytest.mark.parametrize("html_body", ["   ", "\n", "\r\n\t ", ""])
+def test_blank_html_body_is_treated_as_absent(html_body: str) -> None:
+    message = _decode(build_raw_message({**BASE_INPUT, "html_body": html_body}))
+
+    assert message.get_content_type() == "text/plain"
+    assert not message.is_multipart()
+
+
+def test_recipients_are_deduplicated_across_fields_to_then_cc_then_bcc() -> None:
+    message = _decode(
+        build_raw_message(
+            {
+                **BASE_INPUT,
+                "to": ["a@example.com"],
+                "cc": ["A@EXAMPLE.com", "b@example.com"],
+                "bcc": ["a@example.com", "B@example.com", "c@example.com"],
+            }
+        )
+    )
+
+    assert [address.addr_spec for address in message["To"].addresses] == ["a@example.com"]
+    assert [address.addr_spec for address in message["Cc"].addresses] == ["b@example.com"]
+    assert [address.addr_spec for address in message["Bcc"].addresses] == ["c@example.com"]
+
+
+def test_cc_and_bcc_emptied_by_dedupe_are_omitted() -> None:
+    message = _decode(
+        build_raw_message(
+            {
+                **BASE_INPUT,
+                "to": ["a@example.com"],
+                "cc": ["A@example.com"],
+                "bcc": ["a@EXAMPLE.COM"],
+            }
+        )
+    )
+
+    assert [address.addr_spec for address in message["To"].addresses] == ["a@example.com"]
+    assert message["Cc"] is None
+    assert message["Bcc"] is None
+
+
+def test_recipient_limit_counts_addresses_after_cross_field_dedupe() -> None:
+    addresses = [f"user{index}@example.com" for index in range(MAX_RECIPIENTS)]
+    # 300 listed recipients, 100 distinct: accepted.
+    message = _decode(
+        build_raw_message({**BASE_INPUT, "to": addresses, "cc": addresses, "bcc": addresses})
+    )
+    assert len(message["To"].addresses) == MAX_RECIPIENTS
+    assert message["Cc"] is None
+
+    with pytest.raises(GmailExtensionError) as exc_info:
+        build_raw_message({**BASE_INPUT, "to": addresses, "cc": ["extra@example.com"]})
+    assert exc_info.value.code == "invalid_payload"

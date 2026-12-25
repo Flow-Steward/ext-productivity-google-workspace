@@ -95,6 +95,7 @@ Send one plain-text email, optionally with an HTML version, from the selected Gm
 Inputs:
 
 - `to`: JSON array of recipient addresses, such as ["customer@example.com"] or ["Ann Lee <ann@example.com>"]. At most 100 recipients across to, cc and bcc.
+- Addresses must be ASCII: internationalized (non-ASCII) mailbox names and domains are refused, so write such a domain in its punycode (xn--) form, for example `info@xn--mnchen-3ya.de`.
 - `cc`: Optional JSON array of copy recipient addresses.
 - `bcc`: Optional JSON array of blind copy recipient addresses. Other recipients do not see them.
 - `reply_to`: Optional single address that replies should go to.
