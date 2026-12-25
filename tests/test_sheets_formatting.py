@@ -277,10 +277,20 @@ def test_background_only_masks_only_background_colour() -> None:
                                     "red": 244 / 255,
                                     "green": 204 / 255,
                                     "blue": 204 / 255,
-                                }
+                                },
+                                "backgroundColorStyle": {
+                                    "rgbColor": {
+                                        "red": 244 / 255,
+                                        "green": 204 / 255,
+                                        "blue": 204 / 255,
+                                    }
+                                },
                             }
                         },
-                        "fields": "userEnteredFormat.backgroundColor",
+                        "fields": (
+                            "userEnteredFormat.backgroundColor,"
+                            "userEnteredFormat.backgroundColorStyle"
+                        ),
                     }
                 }
             ],
@@ -306,12 +316,17 @@ def test_text_colour_and_bold_mask_only_their_text_format_fields() -> None:
                 "userEnteredFormat": {
                     "textFormat": {
                         "foregroundColor": {"red": 153 / 255, "green": 0.0, "blue": 0.0},
+                        "foregroundColorStyle": {
+                            "rgbColor": {"red": 153 / 255, "green": 0.0, "blue": 0.0}
+                        },
                         "bold": False,
                     }
                 }
             },
             "fields": (
-                "userEnteredFormat.textFormat.foregroundColor,userEnteredFormat.textFormat.bold"
+                "userEnteredFormat.textFormat.foregroundColor,"
+                "userEnteredFormat.textFormat.foregroundColorStyle,"
+                "userEnteredFormat.textFormat.bold"
             ),
         }
     }
@@ -327,7 +342,9 @@ def test_all_three_properties_are_listed_in_the_mask() -> None:
 
     assert request["repeatCell"]["fields"] == (
         "userEnteredFormat.backgroundColor,"
+        "userEnteredFormat.backgroundColorStyle,"
         "userEnteredFormat.textFormat.foregroundColor,"
+        "userEnteredFormat.textFormat.foregroundColorStyle,"
         "userEnteredFormat.textFormat.bold"
     )
     assert request["repeatCell"]["range"]["sheetId"] == 0
@@ -355,7 +372,10 @@ def test_clear_format_with_colour_resets_then_applies_the_colour() -> None:
     )
 
     assert request["repeatCell"]["fields"] == "userEnteredFormat"
-    assert set(request["repeatCell"]["cell"]["userEnteredFormat"]) == {"backgroundColor"}
+    assert set(request["repeatCell"]["cell"]["userEnteredFormat"]) == {
+        "backgroundColor",
+        "backgroundColorStyle",
+    }
 
 
 def test_sheet_title_selector_resolves_the_numeric_sheet_id() -> None:
@@ -520,7 +540,9 @@ def test_transport_sends_one_batch_update_to_the_fixed_path(monkeypatch) -> None
     body = json.loads(calls[1].data)
     assert list(body) == ["requests"]
     assert len(body["requests"]) == 1
-    assert body["requests"][0]["repeatCell"]["fields"] == "userEnteredFormat.backgroundColor"
+    assert body["requests"][0]["repeatCell"]["fields"] == (
+        "userEnteredFormat.backgroundColor,userEnteredFormat.backgroundColorStyle"
+    )
 
 
 def test_spreadsheet_404_is_google_file_not_found(monkeypatch) -> None:
@@ -605,3 +627,57 @@ def test_missing_token_requires_reauthorization(monkeypatch) -> None:
     response = operations.handle_runtime(_payload(_input(), secrets=False))
 
     assert response["error_code"] == "google_reauthorization_required"
+
+
+def test_style_fields_carry_the_same_rgb_as_the_legacy_fields() -> None:
+    from sheets.formatting import repeat_cell_request
+
+    cell = repeat_cell_request(
+        {"range": "20:20", "background_color": "#F4CCCC", "text_color": "#990000"}, 1
+    )["repeatCell"]["cell"]["userEnteredFormat"]
+
+    assert cell["backgroundColorStyle"] == {"rgbColor": cell["backgroundColor"]}
+    text = cell["textFormat"]
+    assert text["foregroundColorStyle"] == {"rgbColor": text["foregroundColor"]}
+    # Separate objects, so a later change to one cannot alter the other.
+    assert cell["backgroundColorStyle"]["rgbColor"] is not cell["backgroundColor"]
+
+
+@pytest.mark.parametrize("blank", ["", "   ", "\t\n"])
+def test_blank_colour_strings_are_treated_as_absent(blank) -> None:
+    from sheets.formatting import repeat_cell_request, validated_format_input
+
+    normalized = validated_format_input(_input(background_color=blank, text_color="#990000"))
+    assert "background_color" not in normalized
+    assert normalized["text_color"] == "#990000"
+    request = repeat_cell_request(normalized, 123)
+    assert "backgroundColor" not in request["repeatCell"]["cell"]["userEnteredFormat"]
+    assert "backgroundColor" not in request["repeatCell"]["fields"]
+
+    normalized = validated_format_input(_input(background_color="#F4CCCC", text_color=blank))
+    assert "text_color" not in normalized
+    assert (
+        "textFormat"
+        not in repeat_cell_request(normalized, 123)["repeatCell"]["cell"]["userEnteredFormat"]
+    )
+
+
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_blank_colours_alone_still_need_one_formatting_input(blank) -> None:
+    from sheets.errors import SheetsExtensionError
+    from sheets.formatting import validated_format_input
+
+    with pytest.raises(SheetsExtensionError) as exc_info:
+        validated_format_input(_input(background_color=blank, text_color=blank))
+    assert exc_info.value.code == "invalid_payload"
+    assert "at least one" in exc_info.value.message
+
+    assert validated_format_input(_input(background_color=blank, bold=True))["bold"] is True
+
+
+def test_blank_colour_in_test_mode_with_no_other_input_is_invalid_payload() -> None:
+    from sheets import operations
+
+    response = operations.handle_runtime(_payload(_input(background_color=""), test_mode=True))
+
+    assert response["error_code"] == "invalid_payload"

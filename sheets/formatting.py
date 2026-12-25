@@ -144,7 +144,9 @@ def validated_format_input(value: Any) -> dict[str, Any]:
         **_sheet_selector(value),
     }
     for field in ("background_color", "text_color"):
-        if value.get(field) is not None:
+        raw = value.get(field)
+        # An empty mapped value means "not given", like a missing field.
+        if raw is not None and not (isinstance(raw, str) and not raw.strip()):
             parse_hex_color(value.get(field), field)
             result[field] = value.get(field).strip().upper()
     for field in ("bold", "clear_format"):
@@ -171,14 +173,25 @@ def repeat_cell_request(normalized: Mapping[str, Any], sheet_id: int) -> dict[st
     cell_format: dict[str, Any] = {}
     fields: list[str] = []
     if "background_color" in normalized:
-        cell_format["backgroundColor"] = parse_hex_color(
-            normalized["background_color"], "background_color"
+        background = parse_hex_color(normalized["background_color"], "background_color")
+        # The *Style field wins over the legacy one in Google's model, so a theme colour
+        # set in the Sheets UI would otherwise keep showing; both are written alike.
+        cell_format["backgroundColor"] = background
+        cell_format["backgroundColorStyle"] = {"rgbColor": dict(background)}
+        fields.extend(
+            ["userEnteredFormat.backgroundColor", "userEnteredFormat.backgroundColorStyle"]
         )
-        fields.append("userEnteredFormat.backgroundColor")
     text_format: dict[str, Any] = {}
     if "text_color" in normalized:
-        text_format["foregroundColor"] = parse_hex_color(normalized["text_color"], "text_color")
-        fields.append("userEnteredFormat.textFormat.foregroundColor")
+        foreground = parse_hex_color(normalized["text_color"], "text_color")
+        text_format["foregroundColor"] = foreground
+        text_format["foregroundColorStyle"] = {"rgbColor": dict(foreground)}
+        fields.extend(
+            [
+                "userEnteredFormat.textFormat.foregroundColor",
+                "userEnteredFormat.textFormat.foregroundColorStyle",
+            ]
+        )
     if "bold" in normalized:
         text_format["bold"] = normalized["bold"]
         fields.append("userEnteredFormat.textFormat.bold")

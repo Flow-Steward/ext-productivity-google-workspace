@@ -214,8 +214,9 @@ the app or selected with Google Picker.
   20), `A:C` (whole columns), `A2:Q` (columns A to Q from row 2 down) or one cell such as
   `B3`. A sheet-qualified range (`Sheet1!A1`), `$` anchors, reversed bounds or a range
   beyond the sheet's grid is refused with `invalid_payload`.
-- `background_color` and `text_color` take hex `#RRGGBB` values; `bold` takes true or
-  false. Only the properties you give are changed: the other formatting of the cells stays.
+- `background_color` and `text_color` take hex `#RRGGBB` values (an empty value counts
+  as not given); `bold` takes true or false. Colours are written to both the RGB and the
+  colour-style fields, so a theme colour set in the Sheets UI does not override them. Only the properties you give are changed: the other formatting of the cells stays.
 - `clear_format: true` resets all formatting of the range; colours and bold given in the
   same step are then applied on the cleared cells.
 - Give at least one of `background_color`, `text_color`, `bold` or `clear_format`.

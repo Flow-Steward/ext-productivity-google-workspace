@@ -189,8 +189,8 @@ Inputs:
 - `sheet_id`: Numeric sheet tab ID (the gid in the sheet URL), zero or greater. Provide exactly one of sheet_id or sheet_title.
 - `sheet_title`: Exact sheet tab title. Provide exactly one of sheet_title or sheet_id.
 - `range`: A1 range on the selected sheet, without a sheet name: "A20:Q20" for cells, "20:20" for the whole row 20, "A:C" for whole columns or "A2:Q" for columns A to Q from row 2 down.
-- `background_color`: Optional cell background colour as hex #RRGGBB. Example: "#F4CCCC" (light red).
-- `text_color`: Optional text colour as hex #RRGGBB. Example: "#990000" (dark red).
+- `background_color`: Optional cell background colour as hex #RRGGBB. Example: "#F4CCCC" (light red). Leave empty to keep it.
+- `text_color`: Optional text colour as hex #RRGGBB. Example: "#990000" (dark red). Leave empty to keep it.
 - `bold`: Optional. Set true to make the text bold or false to remove bold. Leave empty to keep it.
 - `clear_format`: Optional. Set true to reset all formatting of the range first; colours and bold given in this step are then applied. Provide at least one of background_color, text_color, bold or clear_format.
 
