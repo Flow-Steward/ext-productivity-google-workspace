@@ -88,6 +88,23 @@ Inputs:
 
 Result fields: `results`, `external_effect_status`, `definitely_no_external_effect`.
 
+## Send email (`send_gmail_message`)
+
+Send one plain-text email, optionally with an HTML version, from the selected Gmail account. Create and authorize a Gmail project connection that allows sending, then select it for this step. Test runs validate the email but do not send it. Example: Send an order confirmation to ["customer@example.com"] with subject "Order received".
+
+Inputs:
+
+- `to`: JSON array of recipient addresses, such as ["customer@example.com"] or ["Ann Lee <ann@example.com>"]. At most 100 recipients across to, cc and bcc.
+- Addresses must be ASCII: internationalized (non-ASCII) mailbox names and domains are refused, so write such a domain in its punycode (xn--) form, for example `info@xn--mnchen-3ya.de`.
+- `cc`: Optional JSON array of copy recipient addresses.
+- `bcc`: Optional JSON array of blind copy recipient addresses. Other recipients do not see them.
+- `reply_to`: Optional single address that replies should go to.
+- `subject`: Email subject, up to 500 characters, on one line.
+- `text_body`: Plain-text email body. Always required so every mail client can show the email.
+- `html_body`: Optional HTML version of the body. Mail clients that show HTML display it instead of the plain text.
+
+Result fields: `message_id`, `thread_id`, `external_effect_status`, `definitely_no_external_effect`.
+
 ## Search Google Drive files (`search_drive_files`)
 
 Search the app-visible Drive corpus with bounded typed filters and a filter-bound cursor. Create and authorize a Google Drive project connection, then select it for this step. Select existing files and folders with Google Picker so the app can access them. Example: Find PDF invoices in an app-authorized folder with mime_types=["application/pdf"].
@@ -161,6 +178,23 @@ Inputs:
 - `sheet_title`: Exact sheet tab title. Provide exactly one of sheet_title or sheet_id for an existing sheet.
 
 Result fields: `spreadsheet_id`, `sheet_id`, `web_view_link`, `row_count`, `column_count`.
+
+## Format sheet cells (`format_google_sheet_range`)
+
+Set the background colour, text colour or bold style of one A1 range on a selected sheet, or reset its formatting. Create and authorize a Google Sheets project connection, then select it for this step. Select existing files and folders with Google Picker so the app can access them. Test runs validate the inputs but do not change the spreadsheet. Example: Colour row 20 red when an email fails with range "20:20" and background_color "#F4CCCC".
+
+Inputs:
+
+- `spreadsheet_id`: Select an app-authorized spreadsheet with Google Picker or map its ID.
+- `sheet_id`: Numeric sheet tab ID (the gid in the sheet URL), zero or greater. Provide exactly one of sheet_id or sheet_title.
+- `sheet_title`: Exact sheet tab title. Provide exactly one of sheet_title or sheet_id.
+- `range`: A1 range on the selected sheet, without a sheet name: "A20:Q20" for cells, "20:20" for the whole row 20, "A:C" for whole columns or "A2:Q" for columns A to Q from row 2 down.
+- `background_color`: Optional cell background colour as hex #RRGGBB. Example: "#F4CCCC" (light red). Leave empty to keep it.
+- `text_color`: Optional text colour as hex #RRGGBB. Example: "#990000" (dark red). Leave empty to keep it.
+- `bold`: Optional. Set true to make the text bold or false to remove bold. Leave empty to keep it.
+- `clear_format`: Optional. Set true to reset all formatting of the range first; colours and bold given in this step are then applied. Provide at least one of background_color, text_color, bold or clear_format.
+
+Result fields: `spreadsheet_id`, `sheet_id`, `range`.
 
 ## Append Google Sheet rows (`append_google_sheet_rows`)
 

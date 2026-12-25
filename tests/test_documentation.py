@@ -9,8 +9,10 @@ def test_operator_readme_documents_drive_sheets_security_and_lifecycle() -> None
     readme = (BUNDLE_ROOT / "README.md").read_text()
 
     for required in (
-        "version 0.4.4",
+        "version 0.5.0",
         "https://www.googleapis.com/auth/gmail.modify",
+        "https://www.googleapis.com/auth/gmail.send",
+        "send_gmail_message",
         "https://www.googleapis.com/auth/drive.file",
         "https://www.googleapis.com/auth/userinfo.email",
         "Google Picker API",
@@ -57,6 +59,7 @@ def test_operator_readme_lists_exact_drive_and_sheets_operations_and_non_goals()
         "write_google_sheet",
         "append_google_sheet_rows",
         "transition_google_sheet_row",
+        "format_google_sheet_range",
     ):
         assert f"`{operation_id}`" in readme
     for non_goal in (

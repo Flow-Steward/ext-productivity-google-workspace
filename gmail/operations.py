@@ -8,6 +8,7 @@ from .errors import SAFE_ERROR_CODES, GmailExtensionError
 from .messages import parse_message
 from .mutations import delete_messages, move_messages, set_message_flags
 from .search import compile_query, normalized_filters, search_messages
+from .send import send_gmail_message
 from .transport import GmailTransport
 from .validation import (
     MUTATIONS,
@@ -179,6 +180,8 @@ def _dispatch_mutation(
         return move_messages(transport, operation_input, test_mode=test_mode)  # type: ignore[arg-type]
     if operation_id == "delete_messages":
         return delete_messages(transport, operation_input, test_mode=test_mode)  # type: ignore[arg-type]
+    if operation_id == "send_gmail_message":
+        return send_gmail_message(transport, operation_input, test_mode=test_mode)
     raise GmailExtensionError("invalid_payload", "Unknown Gmail operation")
 
 

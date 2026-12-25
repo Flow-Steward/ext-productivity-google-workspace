@@ -6,6 +6,7 @@ from action_envelope import is_valid_action_envelope
 from drive.transport import DriveTransport
 
 from .errors import SheetsExtensionError
+from .formatting import format_google_sheet_range, validated_format_input
 from .queue import transition_google_sheet_row, validated_queue_input
 from .reads import read_google_sheet
 from .transport import SheetsTransport
@@ -24,6 +25,7 @@ OPERATION_IDS = frozenset(
         "write_google_sheet",
         "append_google_sheet_rows",
         "transition_google_sheet_row",
+        "format_google_sheet_range",
     }
 )
 
@@ -37,10 +39,12 @@ def handle_runtime(payload: dict[str, Any]) -> dict[str, Any]:
             operation_input = validated_write_input(raw_input)
         elif operation_id == "append_google_sheet_rows":
             operation_input = validated_append_input(raw_input)
+        elif operation_id == "format_google_sheet_range":
+            operation_input = validated_format_input(raw_input)
         else:
             operation_input = validated_queue_input(raw_input)
         if operation_id != "read_google_sheet" and _test_mode(payload):
-            if operation_id != "transition_google_sheet_row":
+            if operation_id in {"write_google_sheet", "append_google_sheet_rows"}:
                 with row_source(payload, operation_input) as source:
                     source.validate_batches()
             return _suppressed()
@@ -55,6 +59,8 @@ def handle_runtime(payload: dict[str, Any]) -> dict[str, Any]:
             )
         elif operation_id == "append_google_sheet_rows":
             result = append_google_sheet_rows(sheets_transport, payload, operation_input)
+        elif operation_id == "format_google_sheet_range":
+            result = format_google_sheet_range(sheets_transport, payload, operation_input)
         else:
             result = transition_google_sheet_row(sheets_transport, payload, operation_input)
         response = {

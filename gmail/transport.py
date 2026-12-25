@@ -18,6 +18,8 @@ SEARCH_RESPONSE_LIMIT = 2 * 1024 * 1024
 MESSAGE_RESPONSE_LIMIT = 5 * 1024 * 1024
 MUTATION_RESPONSE_LIMIT = 64 * 1024
 TRASH_RESPONSE_LIMIT = 64 * 1024
+SEND_RESPONSE_LIMIT = 64 * 1024
+SEND_PURPOSE = "Gmail send message"
 MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
 MAX_ATTACHMENT_BASE64_BYTES = ((MAX_ATTACHMENT_BYTES + 2) // 3) * 4
 FIXED_JSON_OVERHEAD = 4096
@@ -215,6 +217,16 @@ class GmailTransport:
             purpose="Gmail trash message",
         )
 
+    def send_message(self, raw: str) -> dict[str, Any]:
+        return self.request_json(
+            "POST",
+            "/gmail/v1/users/me/messages/send",
+            query={"fields": "id,threadId"},
+            body={"raw": raw},
+            response_limit=SEND_RESPONSE_LIMIT,
+            purpose=SEND_PURPOSE,
+        )
+
 
 def _read_bounded(response: Any, limit: int) -> bytes:
     buffer = bytearray()
@@ -237,7 +249,11 @@ def _http_error(
     retry_after_seconds: float | None = None,
 ) -> GmailExtensionError:
     reasons = _safe_error_reasons(error_body)
-    if status == 401 or reasons & {"autherror", "insufficientpermissions"}:
+    if status == 401 or reasons & {
+        "autherror",
+        "insufficientpermissions",
+        "insufficientauthenticationscopes",
+    }:
         code = "authorization_required"
     elif reasons & {"failedprecondition", "mailservicenotenabled"}:
         code = "mailbox_unusable"
@@ -250,7 +266,17 @@ def _http_error(
         code = "rate_limited"
     elif reasons & {"accessnotconfigured", "servicedisabled", "apidisabled"}:
         code = "gmail_api_disabled"
-    elif status == 404:
+    elif purpose == SEND_PURPOSE and status == 400:
+        return GmailExtensionError(
+            "invalid_payload",
+            "Gmail rejected the email. Check the recipient addresses, subject and body.",
+            failure_class="provider",
+            retryable=False,
+            definitely_no_external_effect=True,
+            external_effect_status="failed",
+            http_status=status,
+        )
+    elif status == 404 and purpose != SEND_PURPOSE:
         code = "attachment_not_found" if "attachment" in purpose.lower() else "message_not_found"
     elif status == 429:
         code = "rate_limited"

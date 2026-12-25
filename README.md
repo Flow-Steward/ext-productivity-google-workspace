@@ -1,14 +1,14 @@
 # Google Workspace
 
-Google Workspace connects Gmail, Google Drive and Google Sheets to Flow Steward workflows. Search and read Gmail messages, retrieve attachments, organize messages with labels, change read or starred flags and move messages to trash. Search Drive files available to the app, download files or supported native exports, and upload workflow files to a selected folder. Read a Sheets range into a dataset, create a spreadsheet, replace a selected rectangle or append rows to a table.
+Google Workspace connects Gmail, Google Drive and Google Sheets to Flow Steward workflows. Search and read Gmail messages, retrieve attachments, organize messages with labels, change read or starred flags, move messages to trash and send email. Search Drive files available to the app, download files or supported native exports, and upload workflow files to a selected folder. Read a Sheets range into a dataset, create a spreadsheet, replace a selected rectangle, append rows to a table or colour cells.
 
 Combine these operations for invoice intake, document processing and reporting. Retrieve an email attachment, extract its contents in another step, save the resulting document to Drive and append records to Sheets. Every step selects a compatible project connection, allowing several accounts to participate in a workflow.
 
-Setup requires your own Google Cloud OAuth web application, enabled service APIs and the Flow Steward redirect URI. Authorize Gmail, Drive and Sheets separately; optional Google Picker configuration enables interactive file selection. File access follows each account's authorization. The extension covers these specific operations rather than every Workspace feature: Gmail sending, Drive sharing and spreadsheet formatting are outside its scope. Sheets writes store values as data, including formula-looking strings.
+Setup requires your own Google Cloud OAuth web application, enabled service APIs and the Flow Steward redirect URI. Authorize Gmail, Drive and Sheets separately; optional Google Picker configuration enables interactive file selection. File access follows each account's authorization. The extension covers these specific operations rather than every Workspace feature: attachments on sent email, Drive sharing and spreadsheet formatting beyond cell colours and bold are outside its scope. Sheets writes store values as data, including formula-looking strings.
 
 ## Connection model
 
-This is extension version 0.4.4. It requires Flow Steward Core 0.9.24 or later. OAuth configuration and every authorization are project-scoped.
+This is extension version 0.5.0. It requires Flow Steward Core 0.9.24 or later. OAuth configuration and every authorization are project-scoped.
 `google_gmail_account`, `google_drive_account`, and `google_sheets_account` are
 separate connections with separate tokens and grants. No default Google account exists:
 every workflow operation requires an explicit compatible connection.
@@ -69,7 +69,11 @@ New or reauthorized accounts request `openid` and Google's canonical
 `https://www.googleapis.com/auth/userinfo.email` scope for stable Google subject
 matching. Service access is incremental:
 
-- Gmail uses only `https://www.googleapis.com/auth/gmail.modify`.
+- Gmail requests `https://www.googleapis.com/auth/gmail.modify` and, for sending,
+  `https://www.googleapis.com/auth/gmail.send`. `gmail.send` is an optional connection
+  scope: only **Send email** requires it, so a connection authorized before 0.5.0 keeps
+  working for every other Gmail operation. Reconnect such a connection and allow sending
+  before a workflow uses **Send email**.
 - Drive and Sheets share only `https://www.googleapis.com/auth/drive.file`.
 - No broad Drive, `spreadsheets`, or combined browser scope is requested.
 
@@ -130,6 +134,15 @@ HTTP status and Google's `error.status` and `error.message` (keys, tokens and UR
 removed, length capped); a 403 or 404 adds that a `drive.file` file must first be
 granted through the Picker.
 
+The Picker's Google sign-in request always ends. Flow Steward pages use the
+`same-origin-allow-popups` opener policy, so Google sign-in cannot always tell when its
+popup is closed; after 120 seconds without an answer the request fails with
+`google_picker_authorization_timeout` and the Picker button can be used again. When
+Google does report the outcome, the request fails at once:
+`google_picker_authorization_cancelled` (popup closed), `google_picker_popup_blocked`
+(popup could not open) or `google_picker_authorization_failed`. A late answer after the
+request has ended is ignored.
+
 Drive exposes exactly:
 
 - `search_drive_files` — one bounded metadata page with a filter-bound opaque cursor;
@@ -150,6 +163,9 @@ Sheets exposes exactly:
 
 - `transition_google_sheet_row`: claim a `Ready` row for processing and mark the
   claimed row `Done` after success, including after sorting whole rows.
+- `format_google_sheet_range` (**Format sheet cells**) — sets the background colour,
+  text colour or bold style of one A1 range, or resets its formatting. See
+  [Format sheet cells](#format-sheet-cells).
 
 Sheets writes use `RAW`, so formula-looking strings are stored as data rather than
 being evaluated through `USER_ENTERED`. Reads cap preview at 100 rows. Full reads are
@@ -184,6 +200,62 @@ dropdown. A failed business step leaves its claim visible for investigation.
 Return that status to `Ready` only after determining that the row can safely be
 retried.
 
+### Format sheet cells
+
+**Format sheet cells** (`format_google_sheet_range`) changes the look of one range on a
+selected sheet, for example to colour a row red when sending an email for it failed. It
+sends one Google Sheets `spreadsheets.batchUpdate` request with a single `repeatCell`
+request and needs no scope beyond `drive.file`, so it works on any spreadsheet created by
+the app or selected with Google Picker.
+
+- Select the spreadsheet like **Write Google Sheet** does, and exactly one of `sheet_id`
+  (the `gid` number in the sheet URL) or `sheet_title`.
+- `range` is an A1 range without a sheet name: `A20:Q20` (cells), `20:20` (the whole row
+  20), `A:C` (whole columns), `A2:Q` (columns A to Q from row 2 down) or one cell such as
+  `B3`. A sheet-qualified range (`Sheet1!A1`), `$` anchors, reversed bounds or a range
+  beyond the sheet's grid is refused with `invalid_payload`.
+- `background_color` and `text_color` take hex `#RRGGBB` values (an empty value counts
+  as not given); `bold` takes true or false. Colours are written to both the RGB and the
+  colour-style fields, so a theme colour set in the Sheets UI does not override them. Only the properties you give are changed: the other formatting of the cells stays.
+- `clear_format: true` resets all formatting of the range; colours and bold given in the
+  same step are then applied on the cleared cells.
+- Give at least one of `background_color`, `text_color`, `bold` or `clear_format`.
+- Example: colour row 20 red with `range: "20:20"` and `background_color: "#F4CCCC"`.
+- The result contains `spreadsheet_id`, `sheet_id` and the normalized `range`.
+
+Formatting is an external effect: a workflow test run validates the inputs and returns
+`external_effect_status: suppressed` without contacting Google. Applying the same
+formatting again gives the same result, so a `timeout_unknown` answer can be retried
+safely.
+
+### Send email
+
+**Send email** (`send_gmail_message`) sends one new email from the selected Gmail account
+through the Gmail API `users.messages.send` method. Gmail sets the sender to the connected
+account and keeps a copy in its Sent folder.
+
+- `to` is a JSON array of addresses, such as `["customer@example.com"]` or
+  `["Ann Lee <ann@example.com>"]`; `cc` and `bcc` are optional arrays. One address per
+  item. An address gets one copy: a repeat is dropped, and an address already in `to`
+  is dropped from `cc` and `bcc` (one in `cc` from `bcc`). At most 100 distinct recipients
+  in total. Addresses must be ASCII; write an internationalized domain in punycode (`xn--`).
+- `reply_to` is an optional single address.
+- `subject` (up to 500 characters) and `text_body` are required. An optional `html_body`
+  adds an HTML version; mail clients that show HTML display it instead of the text. A blank
+  `html_body` is ignored.
+- Address and subject values must not contain line breaks (including U+2028 and U+2029)
+  or control characters, so a mapped value cannot add email headers. The encoded email is
+  limited to 5 MiB. This release sends no attachments.
+- The result contains Gmail's `message_id` and `thread_id`.
+
+Sending is an external effect that cannot be undone. A workflow test run validates the
+inputs and returns `external_effect_status: suppressed` with empty IDs; it never sends.
+If Gmail does not answer in time, the result is `timeout_unknown`: the email may have been
+sent, so check the Sent folder before running the step again. Flow Steward refuses a
+connection without the `gmail.send` grant before the step runs; if Google rejects the
+grant, the step fails with `authorization_required`. In both cases reconnect the account
+on the **Gmail** tab and allow Flow Steward to send email.
+
 ### New Gmail email trigger
 
 1. Connect a Gmail account in the **Gmail** tab.
@@ -209,7 +281,8 @@ artifact-only with a 20 MiB policy ceiling.
 ## Deliberate non-goals
 
 This release provides no generic Google API or raw HTTP operation, Drive sharing or
-permission management, Sheets formatting, formula execution, Apps Script, hidden
+permission management, Sheets formatting beyond cell colours and bold (borders,
+number formats, conditional formatting, merges), formula execution, Apps Script, hidden
 history/snapshot behavior, or generic file conversion. CSV/XLSX/JSON/Parquet
 transformation belongs to the tabular/data plane, not this extension.
 

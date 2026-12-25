@@ -27,6 +27,9 @@ OPERATION_FIELDS = {
         {"connection_ref", "message_ids", "source_label_id", "target_label_id"}
     ),
     "delete_messages": frozenset({"connection_ref", "message_ids"}),
+    "send_gmail_message": frozenset(
+        {"connection_ref", "to", "cc", "bcc", "reply_to", "subject", "text_body", "html_body"}
+    ),
 }
 REQUIRED_FIELDS = {
     "test_connection": frozenset({"connection_ref"}),
@@ -39,8 +42,11 @@ REQUIRED_FIELDS = {
         {"connection_ref", "message_ids", "source_label_id", "target_label_id"}
     ),
     "delete_messages": frozenset({"connection_ref", "message_ids"}),
+    "send_gmail_message": frozenset({"connection_ref", "to", "subject", "text_body"}),
 }
-MUTATIONS = frozenset({"set_message_flags", "move_messages", "delete_messages"})
+MUTATIONS = frozenset(
+    {"set_message_flags", "move_messages", "delete_messages", "send_gmail_message"}
+)
 
 
 def validated_envelope(payload: Any) -> tuple[str, dict[str, Any]]:

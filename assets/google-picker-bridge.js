@@ -3,6 +3,14 @@
 
   const PICKER_SCOPE = "https://www.googleapis.com/auth/drive.file";
   const LOAD_TIMEOUT_MS = 10000;
+  // The host page runs with COOP same-origin-allow-popups, so Google Identity
+  // Services cannot see the sign-in popup close and may never call back. The
+  // token request gives up after this bounded wait so the Picker button recovers.
+  const AUTHORIZATION_TIMEOUT_MS = 120000;
+  const AUTHORIZATION_ERROR_CODES = Object.freeze({
+    popup_closed: "google_picker_authorization_cancelled",
+    popup_failed_to_open: "google_picker_popup_blocked",
+  });
 
   function boundedText(value, maximum) {
     return typeof value === "string" && value.trim() === value && value.length <= maximum
@@ -99,27 +107,56 @@
         reject(new Error("google_identity_unavailable"));
         return;
       }
-      const client = oauth.initTokenClient({
-        client_id: bootstrap.clientId,
-        scope: PICKER_SCOPE,
-        include_granted_scopes: false,
-        hint: bootstrap.emailHint,
-        callback(response) {
-          const token = boundedText(response?.access_token, 8192);
-          const scopes = new Set(
-            boundedText(response?.scope, 1024).split(/\s+/u).filter(Boolean),
-          );
-          if (!token || scopes.size !== 1 || !scopes.has(PICKER_SCOPE)) {
-            reject(new Error("google_picker_scope_mismatch"));
-            return;
-          }
-          resolve(token);
-        },
-        error_callback() {
-          reject(new Error("google_picker_authorization_failed"));
-        },
-      });
-      client.requestAccessToken({ prompt: "" });
+      let settled = false;
+      let timeout = null;
+      const settle = (error, token) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        if (timeout !== null) {
+          globalObject.clearTimeout(timeout);
+        }
+        if (error) {
+          reject(new Error(error));
+          return;
+        }
+        resolve(token);
+      };
+      try {
+        const client = oauth.initTokenClient({
+          client_id: bootstrap.clientId,
+          scope: PICKER_SCOPE,
+          include_granted_scopes: false,
+          hint: bootstrap.emailHint,
+          callback(response) {
+            const token = boundedText(response?.access_token, 8192);
+            const scopes = new Set(
+              boundedText(response?.scope, 1024).split(/\s+/u).filter(Boolean),
+            );
+            if (!token || scopes.size !== 1 || !scopes.has(PICKER_SCOPE)) {
+              settle("google_picker_scope_mismatch");
+              return;
+            }
+            settle(null, token);
+          },
+          error_callback(error) {
+            const type = typeof error?.type === "string" ? error.type : "";
+            settle(
+              Object.prototype.hasOwnProperty.call(AUTHORIZATION_ERROR_CODES, type)
+                ? AUTHORIZATION_ERROR_CODES[type]
+                : "google_picker_authorization_failed",
+            );
+          },
+        });
+        timeout = globalObject.setTimeout(
+          () => settle("google_picker_authorization_timeout"),
+          AUTHORIZATION_TIMEOUT_MS,
+        );
+        client.requestAccessToken({ prompt: "" });
+      } catch {
+        settle("google_picker_authorization_failed");
+      }
     });
   }
 

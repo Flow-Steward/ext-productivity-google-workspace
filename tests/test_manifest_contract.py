@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+
 from dispatcher import OPERATION_REGISTRY
 from drive.errors import SAFE_ERROR_CODES as DRIVE_SAFE_ERROR_CODES
 from drive.operations import DRIVE_QUERY_IDS
@@ -79,6 +80,17 @@ DRIVE_SHEETS_FIELDS = {
         "status_cell",
         "claim_marker",
     },
+    "format_google_sheet_range": {
+        "connection_ref",
+        "spreadsheet_id",
+        "sheet_id",
+        "sheet_title",
+        "range",
+        "background_color",
+        "text_color",
+        "bold",
+        "clear_format",
+    },
 }
 
 
@@ -148,6 +160,7 @@ def test_static_contract_surfaces_match_closed_runtime_registry_exactly() -> Non
         "write_google_sheet",
         "append_google_sheet_rows",
         "transition_google_sheet_row",
+        "format_google_sheet_range",
     }
     queries = _yaml("contracts/resource_queries.yaml")["queries"]
     assert {row["query_id"] for row in queries} == {
@@ -190,6 +203,7 @@ def test_static_contract_surfaces_match_closed_runtime_registry_exactly() -> Non
         "write_google_sheet",
         "append_google_sheet_rows",
         "transition_google_sheet_row",
+        "format_google_sheet_range",
     }
     assert {
         action_id
@@ -282,7 +296,7 @@ def test_oauth_manifest_owns_google_provider_gmail_intent_and_callback() -> None
                     "https://www.googleapis.com/auth/userinfo.email",
                     "https://www.googleapis.com/auth/gmail.modify",
                 ],
-                "optional": [],
+                "optional": ["https://www.googleapis.com/auth/gmail.send"],
             },
         },
         "google_drive_account": {
@@ -417,6 +431,7 @@ def test_drive_and_sheets_static_contracts_publish_exact_boundaries() -> None:
             "write_google_sheet",
             "append_google_sheet_rows",
             "transition_google_sheet_row",
+            "format_google_sheet_range",
         }
     )
     assert manifest["entrypoint"]["timeout_policy"] == {
@@ -426,7 +441,7 @@ def test_drive_and_sheets_static_contracts_publish_exact_boundaries() -> None:
         "maximum_seconds": 3600,
         "headroom_seconds": 30,
     }
-    assert manifest["version"] == "0.4.4"
+    assert manifest["version"] == "0.5.0"
     write_inputs = operations["write_google_sheet"]["inputs"]
     mode = next(item for item in write_inputs if item["name"] == "mode")
     assert mode["schema"]["enum"] == ["create", "overwrite", "update"]
@@ -687,3 +702,36 @@ def test_shipped_documentation_describes_current_extension_owned_lifecycle() -> 
         "only after the A successful OAuth callback",
     ):
         assert stale not in combined
+
+
+def test_send_email_requires_only_its_own_optional_gmail_send_scope() -> None:
+    operations = {
+        row["operation_id"]: row for row in _yaml("contracts/operation_manifest.yaml")["operations"]
+    }
+    gmail = next(
+        row
+        for row in _yaml("contracts/connection_types.yaml")["connection_types"]
+        if row["connection_type_id"] == "google_gmail_account"
+    )
+    send_scope = "https://www.googleapis.com/auth/gmail.send"
+
+    # Optional: connections authorized before 0.5.0 stay ready for every other operation;
+    # Core checks the operation-level requirement before Send email runs.
+    assert send_scope in gmail["auth"]["scopes"]["optional"]
+    assert send_scope not in gmail["auth"]["scopes"]["required"]
+    assert operations["send_gmail_message"]["required_oauth_scopes"] == [send_scope]
+    assert operations["send_gmail_message"]["connection_type_ids"] == ["google_gmail_account"]
+    assert operations["send_gmail_message"]["display_name"] == "Send email"
+    assert [
+        operation_id
+        for operation_id, row in operations.items()
+        if send_scope in row.get("required_oauth_scopes", [])
+    ] == ["send_gmail_message"]
+    effects = {row["operation_id"]: row for row in _yaml("extension.yaml")["external_effects"]}
+    assert effects["send_gmail_message"] == {
+        "operation_id": "send_gmail_message",
+        "effect_kind": "email_send",
+        "channel": "gmail",
+        "idempotency": "required",
+        "test_mode_behavior": "suppress",
+    }

@@ -23,7 +23,7 @@ components:
 
       **Gmail**
 
-      Enable Gmail API. The `gmail_connect` flow requests `gmail.modify` only for Gmail. A Workspace administrator may need to approve the app for a managed domain.
+      Enable Gmail API. The `gmail_connect` flow requests `gmail.modify` and `gmail.send` only for Gmail. A Workspace administrator may need to approve the app for a managed domain.
 
       [Gmail OAuth scopes](https://developers.google.com/workspace/gmail/api/auth/scopes)
 

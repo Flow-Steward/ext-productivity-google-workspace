@@ -11,6 +11,7 @@ GMAIL_MODULES = {
     "mutations",
     "operations",
     "search",
+    "send",
     "transport",
     "trigger",
     "validation",
@@ -28,6 +29,7 @@ DRIVE_MODULES = {
 }
 SHEETS_MODULES = {
     "errors",
+    "formatting",
     "operations",
     "queue",
     "ranges",

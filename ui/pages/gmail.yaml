@@ -17,6 +17,6 @@ components:
     body: |
       **Before you connect**
 
-      A Flow Steward project administrator configures the OAuth app and enables Gmail API. The Google account owner then clicks Connect and approves `gmail.modify` on Google's consent screen.
+      A Flow Steward project administrator configures the OAuth app and enables Gmail API. The Google account owner then clicks Connect and approves `gmail.modify` and `gmail.send` on Google's consent screen.
 
-      This permission lets Flow Steward read mail, download attachments, change supported flags and labels, and move messages to Trash. It does not permanently delete mail. Open the Setup guide tab for administrator and Google Workspace policy steps.
+      `gmail.modify` lets Flow Steward read mail, download attachments, change supported flags and labels, and move messages to Trash. It does not permanently delete mail. `gmail.send` lets the Send email step send mail from the account; other Gmail steps work without it. Reconnect an account connected before version 0.5.0 to allow sending. Open the Setup guide tab for administrator and Google Workspace policy steps.

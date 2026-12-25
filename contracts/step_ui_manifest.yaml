@@ -19,6 +19,9 @@ forms:
   - operation_id: delete_messages
     title: Move Gmail messages to Trash
     fields: [{name: message_ids, widget_type: json, required: true, help_text: "JSON array of Gmail provider message IDs returned by search.", placeholder: "[\"<message_id from search>\"]", label: "Message ids"}]
+  - operation_id: send_gmail_message
+    title: Send email
+    fields: [{name: to, widget_type: json, required: true, help_text: "JSON array of recipient addresses, such as [\"customer@example.com\"] or [\"Ann Lee <ann@example.com>\"]. At most 100 recipients across to, cc and bcc.", placeholder: "[\"customer@example.com\"]", label: "To"}, {name: cc, widget_type: json, help_text: "Optional JSON array of copy recipient addresses.", placeholder: "[\"team@example.com\"]", label: "Cc"}, {name: bcc, widget_type: json, help_text: "Optional JSON array of blind copy recipient addresses. Other recipients do not see them.", placeholder: "[\"archive@example.com\"]", label: "Bcc"}, {name: reply_to, widget_type: text, help_text: "Optional single address that replies should go to.", placeholder: support@example.com, label: "Reply-To"}, {name: subject, widget_type: text, required: true, help_text: "Email subject, up to 500 characters, on one line.", placeholder: Order received, label: "Subject"}, {name: text_body, widget_type: textarea, required: true, help_text: "Plain-text email body. Always required so every mail client can show the email.", label: "Plain-text body"}, {name: html_body, widget_type: textarea, help_text: "Optional HTML version of the body. Mail clients that show HTML display it instead of the plain text.", label: "HTML body"}]
   - operation_id: search_drive_files
     title: Search Google Drive files
     fields:
@@ -172,6 +175,35 @@ forms:
         help_text: "Select an app-authorized spreadsheet with Google Picker or map its ID; use this for overwrite and update modes."
       - {name: sheet_id, widget_type: number, label: Sheet ID, help_text: "Numeric sheet tab ID, zero or greater. Provide exactly one of sheet_id or sheet_title for an existing sheet."}
       - {name: sheet_title, widget_type: text, label: Sheet title, help_text: "Exact sheet tab title. Provide exactly one of sheet_title or sheet_id for an existing sheet."}
+  - operation_id: format_google_sheet_range
+    title: "Format sheet cells"
+    fields:
+      - name: spreadsheet_id
+        widget_type: resource_picker
+        resource_query_id: google_spreadsheets
+        label: Spreadsheet (required)
+        required: true
+        external_resource_picker:
+          allowed_script_origins: *google_picker_script_origins
+          allowed_connect_origins: *google_picker_connect_origins
+          allowed_frame_origins: *google_picker_frame_origins
+          bootstrap_action_id: get_picker_bootstrap
+          bridge_global: FlowStewardGoogleWorkspacePicker
+          button_label: Choose spreadsheet with Google Picker
+          busy_label: Opening Google Picker…
+          error_message: Google Picker could not apply the selected spreadsheet. Reopen it and try again.
+          options: {resource_kind: spreadsheet}
+          scripts: *google_picker_scripts
+          target_component_id: workflow_parameter_form
+          selection: {maximum: 1, fields: [{source: id, target: spreadsheet_id, required: true, max_length: 1024}]}
+        help_text: "Select an app-authorized spreadsheet with Google Picker or map its ID."
+      - {name: sheet_id, widget_type: number, label: Sheet ID, help_text: "Numeric sheet tab ID (the gid in the sheet URL), zero or greater. Provide exactly one of sheet_id or sheet_title."}
+      - {name: sheet_title, widget_type: text, label: Sheet title, help_text: "Exact sheet tab title. Provide exactly one of sheet_title or sheet_id."}
+      - {name: range, widget_type: text, label: Range (required), required: true, help_text: "A1 range on the selected sheet, without a sheet name: \"A20:Q20\" for cells, \"20:20\" for the whole row 20, \"A:C\" for whole columns or \"A2:Q\" for columns A to Q from row 2 down.", placeholder: "20:20"}
+      - {name: background_color, widget_type: text, label: Background colour, help_text: "Optional cell background colour as hex #RRGGBB. Example: \"#F4CCCC\" (light red). Leave empty to keep it.", placeholder: "#F4CCCC"}
+      - {name: text_color, widget_type: text, label: Text colour, help_text: "Optional text colour as hex #RRGGBB. Example: \"#990000\" (dark red). Leave empty to keep it.", placeholder: "#990000"}
+      - {name: bold, widget_type: boolean, label: Bold, help_text: "Optional. Set true to make the text bold or false to remove bold. Leave empty to keep it."}
+      - {name: clear_format, widget_type: boolean, label: Clear formatting first, help_text: "Optional. Set true to reset all formatting of the range first; colours and bold given in this step are then applied. Provide at least one of background_color, text_color, bold or clear_format."}
   - operation_id: append_google_sheet_rows
     title: Append Google Sheet rows
     fields:
