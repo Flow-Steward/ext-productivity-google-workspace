@@ -1,14 +1,14 @@
 # Google Workspace
 
-Google Workspace connects Gmail, Google Drive and Google Sheets to Flow Steward workflows. Search and read Gmail messages, retrieve attachments, organize messages with labels, change read or starred flags, move messages to trash and send email. Search Drive files available to the app, download files or supported native exports, and upload workflow files to a selected folder. Read a Sheets range into a dataset, create a spreadsheet, replace a selected rectangle, append rows to a table or colour cells.
+Google Workspace connects Gmail, Google Drive and Google Sheets to Flow Steward workflows. Search and read Gmail messages, retrieve attachments or the complete original email, list new messages across the whole mailbox, create labels and organize messages with them, change read or starred flags, move messages to trash, send email and send complete email files inside a thread. Search Drive files available to the app, download files or supported native exports, and upload workflow files to a selected folder. Read a Sheets range into a dataset, create a spreadsheet, replace a selected rectangle, append rows to a table or colour cells.
 
 Combine these operations for invoice intake, document processing and reporting. Retrieve an email attachment, extract its contents in another step, save the resulting document to Drive and append records to Sheets. Every step selects a compatible project connection, allowing several accounts to participate in a workflow.
 
-Setup requires your own Google Cloud OAuth web application, enabled service APIs and the Flow Steward redirect URI. Authorize Gmail, Drive and Sheets separately; optional Google Picker configuration enables interactive file selection. File access follows each account's authorization. The extension covers these specific operations rather than every Workspace feature: attachments on sent email, Drive sharing and spreadsheet formatting beyond cell colours and bold are outside its scope. Sheets writes store values as data, including formula-looking strings.
+Setup requires your own Google Cloud OAuth web application, enabled service APIs and the Flow Steward redirect URI. Authorize Gmail, Drive and Sheets separately; optional Google Picker configuration enables interactive file selection. File access follows each account's authorization. The extension covers these specific operations rather than every Workspace feature: composing attachments from separate files, Drive sharing and spreadsheet formatting beyond cell colours and bold are outside its scope. Sheets writes store values as data, including formula-looking strings.
 
 ## Connection model
 
-This is extension version 0.5.0. It requires Flow Steward Core 0.9.24 or later. OAuth configuration and every authorization are project-scoped.
+This is extension version 0.6.0. It requires Flow Steward Core 0.9.24 or later. OAuth configuration and every authorization are project-scoped.
 `google_gmail_account`, `google_drive_account`, and `google_sheets_account` are
 separate connections with separate tokens and grants. No default Google account exists:
 every workflow operation requires an explicit compatible connection.
@@ -71,9 +71,9 @@ matching. Service access is incremental:
 
 - Gmail requests `https://www.googleapis.com/auth/gmail.modify` and, for sending,
   `https://www.googleapis.com/auth/gmail.send`. `gmail.send` is an optional connection
-  scope: only **Send email** requires it, so a connection authorized before 0.5.0 keeps
+  scope: only **Send email** and **Send complete email file** require it, so a connection authorized before 0.5.0 keeps
   working for every other Gmail operation. Reconnect such a connection and allow sending
-  before a workflow uses **Send email**.
+  before a workflow uses either of them.
 - Drive and Sheets share only `https://www.googleapis.com/auth/drive.file`.
 - No broad Drive, `spreadsheets`, or combined browser scope is requested.
 
@@ -245,7 +245,8 @@ account and keeps a copy in its Sent folder.
   `html_body` is ignored.
 - Address and subject values must not contain line breaks (including U+2028 and U+2029)
   or control characters, so a mapped value cannot add email headers. The encoded email is
-  limited to 5 MiB. This release sends no attachments.
+  limited to 5 MiB. This step sends no attachments and always starts a new thread; use
+  **Send complete email file** for both.
 - The result contains Gmail's `message_id` and `thread_id`.
 
 Sending is an external effect that cannot be undone. A workflow test run validates the
@@ -256,10 +257,64 @@ connection without the `gmail.send` grant before the step runs; if Google reject
 grant, the step fails with `authorization_required`. In both cases reconnect the account
 on the **Gmail** tab and allow Flow Steward to send email.
 
+### Work with complete emails
+
+**Read Gmail message** returns the common headers, including `rfc_message_id`,
+`in_reply_to` and `references`, the text and the attachment list. When a step needs
+everything, use the original instead.
+
+**Download original email** (`get_raw_message`) saves the message exactly as Gmail stores
+it, every header and attachment of any type included, to an `.eml` file
+(`email_artifact_handle`, up to 70 MiB). It also returns `thread_id`, `label_ids`,
+`history_id`, `internal_date`, `size_bytes` and `sha256`. Treat attachments inside it as
+untrusted files: their types are not checked.
+
+**Send complete email file** (`send_raw_message`) sends one `.eml` file from an earlier step
+as it is, attachments included.
+
+- The file needs at least one recipient in `To`, `Cc` or `Bcc`. Gmail sets the sender to the
+  connected account or one of its send-as addresses.
+- The limit is 35 MiB (36,700,160 bytes) for the whole file, the maximum of the Gmail API.
+  Attachments grow by about a third when they are encoded into an email. A receiving mail
+  server may accept less.
+- To reply in a thread, pass its `thread_id` and give the email the headers Gmail asks for:
+  `In-Reply-To` with the `rfc_message_id` of the message you answer, `References` with that
+  message's `references` followed by its `rfc_message_id`, and the same `Subject`. Compare the
+  returned `thread_id` with the one you passed: Gmail starts a new thread when they do not
+  match.
+- The same connection grant, test-run behaviour and `timeout_unknown` result apply as for
+  **Send email**. After `timeout_unknown`, check the Sent folder before sending again.
+
+### List mailbox changes
+
+**List mailbox changes** (`list_mailbox_changes`) returns the messages added anywhere in the
+mailbox since a saved position: Inbox, Sent, archived, spam and drafts. Each item has
+`message_id`, `thread_id` and `label_ids`, so a workflow can keep only the labels it needs.
+
+1. Take the first `history_id` from **Test Gmail connection** and store it.
+2. On each run pass the stored `history_id`. While `next_cursor` is not empty, call the step
+   again with the same `history_id` and `limit` and that cursor.
+3. After the last page, store the returned `history_id`. Until then the step returns the
+   position you passed, so storing it early repeats messages and never skips them.
+4. If `history_expired` is true, Gmail no longer keeps changes since that position. It
+   usually keeps at least a week of them, but sometimes only a few hours. Search the mailbox for the gap and continue from the returned
+   `history_id`, which was read before your search.
+
+A message can be listed twice, and one deleted in the meantime answers `message_not_found`
+when it is read, so process by `message_id`.
+
+### Labels
+
+**Create Gmail label** (`create_label`) creates a label, or returns the existing one with
+`created: false`. **Add or remove Gmail labels** (`modify_message_labels`) adds labels,
+removes labels, or both, on up to 100 messages; neither side needs the other. Besides your own
+labels it accepts `INBOX`, `UNREAD`, `STARRED`, `IMPORTANT`, `SPAM`, `TRASH` and the
+`CATEGORY_` labels. Gmail manages `SENT` and `DRAFT` itself.
+
 ### New Gmail email trigger
 
 1. Connect a Gmail account in the **Gmail** tab.
-2. Open **Gmail triggers** and select the account. Add **New Gmail email** to an enabled workflow and enter the connection ID displayed on the tab. Leave the sender blank to accept mail from any sender.
+2. Open **Gmail triggers** and select the account. Add **New Gmail email** to an enabled workflow and enter the connection ID displayed on the tab, or leave the ID blank to start the workflow for every Gmail account that is on. Leave the sender blank to accept mail from any sender.
 3. On **Gmail triggers**, select **On** and save. Select **Off** and save to stop checking the account.
 
 The trigger is off for each connection until you enable it. Flow Steward checks
@@ -268,6 +323,9 @@ Mail from before that check or while disabled is skipped. Messages removed from
 the Inbox before processing are skipped as well. If Gmail expires the saved
 history position, Flow Steward checks the Inbox for messages since its last
 checkpoint and then resumes checking history.
+
+A step always uses the connection selected in it. In a workflow that listens to several
+accounts, branch on `connection_id` with a **Switch** and use one Gmail step per account.
 
 Each event provides the connection ID, message ID, thread ID, sender, subject
 and received time. Pass the message ID to **Read Gmail message** with the same

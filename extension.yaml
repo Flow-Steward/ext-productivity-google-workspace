@@ -2,14 +2,14 @@ manifest_version: 2
 lifecycle: {data_schema_version: 1, data_migrations: []}
 extension_id: flowsteward.google-workspace
 kind: tool_provider
-version: 0.5.0
+version: 0.6.0
 display_name: Google Workspace
 description: |-
-  Google Workspace connects Gmail, Google Drive and Google Sheets to Flow Steward workflows. Search and read Gmail messages, retrieve attachments, organize messages with labels, change read or starred flags, move messages to trash and send email. Search Drive files available to the app, download files or supported native exports, and upload workflow files to a selected folder. Read a Sheets range into a dataset, create a spreadsheet, replace a selected rectangle, append rows to a table or colour cells.
+  Google Workspace connects Gmail, Google Drive and Google Sheets to Flow Steward workflows. Search and read Gmail messages, retrieve attachments or the complete original email, list new messages across the whole mailbox, create labels and organize messages with them, change read or starred flags, move messages to trash, send email and send complete email files inside a thread. Search Drive files available to the app, download files or supported native exports, and upload workflow files to a selected folder. Read a Sheets range into a dataset, create a spreadsheet, replace a selected rectangle, append rows to a table or colour cells.
 
   Combine these operations for invoice intake, document processing and reporting. Retrieve an email attachment, extract its contents in another step, save the resulting document to Drive and append records to Sheets. Every step selects a compatible project connection, allowing several accounts to participate in a workflow.
 
-  Setup requires your own Google Cloud OAuth web application, enabled service APIs and the Flow Steward redirect URI. Authorize Gmail, Drive and Sheets separately; optional Google Picker configuration enables interactive file selection. File access follows each account's authorization. The extension covers these specific operations rather than every Workspace feature: attachments on sent email, Drive sharing and spreadsheet formatting beyond cell colours and bold are outside its scope. Sheets writes store values as data, including formula-looking strings.
+  Setup requires your own Google Cloud OAuth web application, enabled service APIs and the Flow Steward redirect URI. Authorize Gmail, Drive and Sheets separately; optional Google Picker configuration enables interactive file selection. File access follows each account's authorization. The extension covers these specific operations rather than every Workspace feature: composing attachments from separate files, Drive sharing and spreadsheet formatting beyond cell colours and bold are outside its scope. Sheets writes store values as data, including formula-looking strings.
 vendor: {name: Flow Steward, support_url: 'https://github.com/Flow-Steward/ext-productivity-google-workspace/issues'}
 listing:
   category: productivity
@@ -25,22 +25,20 @@ workflow_triggers:
   - trigger_type_id: message_received
     provider_key: flowsteward.google-workspace
     display_name: New Gmail email
-    description: Starts the workflow for each new message in the Inbox of one Gmail connection after its first check. Enable the trigger for that connection in Gmail triggers. Use the message ID in a Gmail step to read the email or its attachments.
+    description: Starts the workflow for each new message in the Inbox of the chosen Gmail connection, or of every Gmail connection whose trigger is on. Messages count after a connection's first check. Enable the trigger for each connection in Gmail triggers. Use the message ID in a Gmail step to read the email or its attachments.
     event_name: google_workspace.gmail.message.received
     config_schema:
       type: object
       additionalProperties: false
-      required: [connection_id]
       properties:
-        connection_id: {type: string, title: Gmail connection, minLength: 1}
+        connection_id: {type: string, title: Gmail connection}
         from: {type: string, title: Sender address}
     ui_schema:
       fields:
         - name: connection_id
           label: Gmail connection
           widget_type: text
-          required: true
-          help_text: Copy the Gmail connection ID from the Gmail triggers tab.
+          help_text: Copy the Gmail connection ID from the Gmail triggers tab, or leave this blank for every Gmail connection whose trigger is on.
         - name: from
           label: Sender address
           widget_type: text
@@ -55,6 +53,9 @@ external_effects:
   - {operation_id: move_messages, effect_kind: mailbox_message_move, channel: gmail, idempotency: required, test_mode_behavior: suppress}
   - {operation_id: delete_messages, effect_kind: mailbox_message_trash, channel: gmail, idempotency: required, test_mode_behavior: suppress}
   - {operation_id: send_gmail_message, effect_kind: email_send, channel: gmail, idempotency: required, test_mode_behavior: suppress}
+  - {operation_id: send_raw_message, effect_kind: email_send, channel: gmail, idempotency: required, test_mode_behavior: suppress}
+  - {operation_id: create_label, effect_kind: mailbox_label_create, channel: gmail, idempotency: required, test_mode_behavior: suppress}
+  - {operation_id: modify_message_labels, effect_kind: mailbox_message_update, channel: gmail, idempotency: required, test_mode_behavior: suppress}
   - {operation_id: upload_drive_file, effect_kind: drive_file_create, channel: google_drive, idempotency: required, test_mode_behavior: suppress}
   - {operation_id: write_google_sheet, effect_kind: spreadsheet_write, channel: google_sheets, idempotency: required, test_mode_behavior: suppress}
   - {operation_id: append_google_sheet_rows, effect_kind: spreadsheet_append, channel: google_sheets, idempotency: required, test_mode_behavior: suppress}
@@ -113,6 +114,12 @@ artifact_policies:
   - operation_id: get_attachment
     outputs:
       - {kind: artifact, value_type: artifact_handle, binding_key: attachment_artifact_handle, filename: gmail-attachment.bin, content_type: application/octet-stream, max_size_bytes: 20971520, retention_class: run_window}
+  - operation_id: get_raw_message
+    outputs:
+      - {kind: artifact, value_type: artifact_handle, binding_key: gmail_original_email, filename: gmail-message.eml, content_type: application/octet-stream, max_size_bytes: 73400320, retention_class: run_window}
+  - operation_id: send_raw_message
+    inputs:
+      - {kind: artifact, value_type: artifact_handle, binding_key: gmail_email_to_send, from_input: email_artifact_handle, max_size_bytes: 36700160}
   - operation_id: download_drive_file
     outputs:
       - {kind: artifact, value_type: artifact_handle, binding_key: drive_download_artifact, filename: drive-download.bin, content_type: application/octet-stream, max_size_bytes: 209715200, max_size_env: FS_EXTENSION_ARTIFACT_MAX_BYTES, retention_class: run_window}

@@ -71,6 +71,8 @@ def test_message_parser_exposes_closed_headers_and_bounded_attachment_metadata()
         "reply_to": "",
         "subject": "Hello",
         "rfc_message_id": "<message@example.test>",
+        "in_reply_to": "",
+        "references": "",
     }
     assert result["internal_date"] == "2024-08-25T12:00:00Z"
     assert result["rfc_message_id"] == "<message@example.test>"
@@ -305,3 +307,18 @@ def test_attachment_metadata_reports_truncation_only_after_real_overflow(
 
     assert len(result["attachments"]) == expected_count
     assert result["attachments_truncated"] is expected_truncated
+
+
+def test_threading_headers_are_returned_whole() -> None:
+    references = " ".join(f"<{index}@example.test>" for index in range(400))
+    message = _message_with_parts([])
+    message["payload"]["headers"] = [
+        {"name": "In-Reply-To", "value": "<399@example.test>"},
+        {"name": "References", "value": references},
+    ]
+
+    result = parse_message(message)
+
+    assert len(references) > 4096
+    assert result["references"] == result["headers"]["references"] == references
+    assert result["in_reply_to"] == "<399@example.test>"

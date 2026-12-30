@@ -12,7 +12,21 @@ MAX_DEPTH = 32
 MAX_ATTACHMENTS = 100
 MAX_TEXT_BYTES = 1024 * 1024
 MAX_HEADER_INPUT_BYTES = 256 * 1024
-ALLOWED_HEADERS = frozenset({"date", "from", "to", "cc", "reply-to", "subject", "message-id"})
+ALLOWED_HEADERS = frozenset(
+    {
+        "date",
+        "from",
+        "to",
+        "cc",
+        "reply-to",
+        "subject",
+        "message-id",
+        "in-reply-to",
+        "references",
+    }
+)
+#: A shortened References chain would break threading; MAX_HEADER_INPUT_BYTES still bounds it.
+_UNSHORTENED_HEADERS = frozenset({"in-reply-to", "references"})
 
 
 def parse_message(
@@ -111,7 +125,7 @@ def parse_message(
             raise GmailExtensionError("response_too_large", "Gmail headers exceed their safe limit")
         name = raw_name.lower()
         if name in ALLOWED_HEADERS and name not in headers:
-            headers[name] = raw_value[:4096]
+            headers[name] = raw_value if name in _UNSHORTENED_HEADERS else raw_value[:4096]
     normalized_headers = {
         "date": headers.get("date", ""),
         "from": headers.get("from", ""),
@@ -120,6 +134,8 @@ def parse_message(
         "reply_to": headers.get("reply-to", ""),
         "subject": headers.get("subject", ""),
         "rfc_message_id": headers.get("message-id", ""),
+        "in_reply_to": headers.get("in-reply-to", ""),
+        "references": headers.get("references", ""),
     }
     raw_label_ids = message.get("labelIds")
     if raw_label_ids is not None and (
@@ -139,6 +155,8 @@ def parse_message(
         "reply_to": normalized_headers["reply_to"],
         "subject": normalized_headers["subject"],
         "rfc_message_id": normalized_headers["rfc_message_id"],
+        "in_reply_to": normalized_headers["in_reply_to"],
+        "references": normalized_headers["references"],
     }
     if include_headers:
         result["headers"] = normalized_headers

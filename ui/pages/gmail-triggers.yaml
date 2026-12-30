@@ -7,7 +7,7 @@ components:
   - component_id: gmail_trigger_settings
     type: form
     title: New email trigger
-    description: Enable this for the selected account, then add the New Gmail email trigger to a workflow and use this Gmail connection ID.
+    description: Enable this for the selected account, then add the New Gmail email trigger to a workflow. Use this Gmail connection ID, or leave the ID blank to accept every account that is on.
     ui_schema:
       version: '1'
       type: form_ui

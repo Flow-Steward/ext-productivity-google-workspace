@@ -98,7 +98,9 @@ def test_gmail_declares_an_opt_in_trigger_for_a_selected_connection():
     manifest = yaml.safe_load((BUNDLE_ROOT / "extension.yaml").read_text())
     (trigger,) = manifest.get("workflow_triggers", [])
     assert trigger["event_name"] == "google_workspace.gmail.message.received"
-    assert trigger["config_schema"]["required"] == ["connection_id"]
+    # Blank means every Gmail connection whose trigger is on.
+    assert "required" not in trigger["config_schema"]
+    assert "minLength" not in trigger["config_schema"]["properties"]["connection_id"]
     assert trigger["event_name"] in {row["event_type"] for row in manifest["event_subscriptions"]}
     connections = yaml.safe_load((BUNDLE_ROOT / "contracts/connection_types.yaml").read_text())
     gmail = next(

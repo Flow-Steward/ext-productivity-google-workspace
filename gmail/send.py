@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import base64
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from email import policy
 from email.errors import HeaderParseError
 from email.headerregistry import Address
@@ -42,16 +42,26 @@ def send_gmail_message(
 ) -> dict[str, Any]:
     raw = build_raw_message(operation_input)
     if test_mode:
-        return {
-            "message_id": "",
-            "thread_id": "",
-            "external_effect_status": "suppressed",
-            "definitely_no_external_effect": True,
-        }
+        return suppressed_send()
     if transport is None:
         raise GmailExtensionError("internal_error", "Gmail transport is unavailable")
+    return deliver(lambda: transport.send_message(raw))
+
+
+def suppressed_send() -> dict[str, Any]:
+    return {
+        "message_id": "",
+        "thread_id": "",
+        "external_effect_status": "suppressed",
+        "definitely_no_external_effect": True,
+    }
+
+
+def deliver(send: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    """Run one send request and report exactly what is known about its outcome."""
+
     try:
-        response = transport.send_message(raw)
+        response = send()
     except GmailExtensionError as exc:
         if exc.code == "authorization_required" and exc.http_status == 403:
             raise GmailExtensionError(

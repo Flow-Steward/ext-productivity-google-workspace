@@ -4,9 +4,29 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from .errors import GmailExtensionError
+from .validation import identifier
 
 if TYPE_CHECKING:
     from .transport import GmailTransport
+
+
+MAX_LABEL_CHANGES = 100
+#: System labels Gmail lets a person apply and remove; SENT and DRAFT are Gmail's own.
+CHANGEABLE_SYSTEM_LABELS = frozenset(
+    {
+        "INBOX",
+        "SPAM",
+        "TRASH",
+        "UNREAD",
+        "STARRED",
+        "IMPORTANT",
+        "CATEGORY_PERSONAL",
+        "CATEGORY_SOCIAL",
+        "CATEGORY_PROMOTIONS",
+        "CATEGORY_UPDATES",
+        "CATEGORY_FORUMS",
+    }
+)
 
 
 def normalized_message_ids(value: Any) -> list[str]:
@@ -79,6 +99,129 @@ def move_messages(
     if source not in eligible or target not in eligible:
         raise GmailExtensionError("label_ineligible", "Selected Gmail label cannot be moved")
     return _batch_result(transport, ids, [target], [source])
+
+
+def modify_message_labels(
+    transport: GmailTransport, operation_input: Mapping[str, Any], *, test_mode: bool
+) -> dict[str, Any]:
+    ids = normalized_message_ids(operation_input.get("message_ids"))
+    add = _label_ids(operation_input.get("add_label_ids"), "add_label_ids")
+    remove = _label_ids(operation_input.get("remove_label_ids"), "remove_label_ids")
+    if not add and not remove:
+        raise GmailExtensionError(
+            "invalid_payload", "add_label_ids or remove_label_ids must contain a label ID"
+        )
+    if set(add) & set(remove):
+        raise GmailExtensionError("invalid_payload", "The same label cannot be added and removed")
+    if test_mode:
+        return suppressed(ids)
+    types = {row["label_id"]: row["label_type"] for row in _label_rows(transport)}
+    for label_id in (*add, *remove):
+        if label_id in CHANGEABLE_SYSTEM_LABELS:
+            continue
+        if label_id not in types:
+            raise GmailExtensionError(
+                "label_not_found", "A label ID does not exist in this Gmail account"
+            )
+        if types[label_id] != "user":
+            raise GmailExtensionError(
+                "label_ineligible", "Gmail manages one of these labels itself; it cannot be changed"
+            )
+    return _batch_result(transport, ids, add, remove)
+
+
+def create_label(
+    transport: GmailTransport | None, operation_input: Mapping[str, Any], *, test_mode: bool
+) -> dict[str, Any]:
+    name = identifier(operation_input.get("name"), "name")
+    if test_mode:
+        return {
+            "label_id": "",
+            "name": name,
+            "created": False,
+            "external_effect_status": "suppressed",
+            "definitely_no_external_effect": True,
+        }
+    if transport is None:
+        raise GmailExtensionError("internal_error", "Gmail transport is unavailable")
+    # A workflow that runs again must get the label it created before, not an error.
+    existing = _user_label(transport, name)
+    if existing is None:
+        try:
+            created = transport.create_label(name)
+        except GmailExtensionError as exc:
+            if exc.http_status is None and exc.code in {
+                "response_too_large",
+                "provider_unavailable",
+            }:
+                raise _label_outcome_unknown() from exc
+            # Another run may have created the same label in between.
+            if exc.code != "label_name_conflict" or (
+                (existing := _user_label(transport, name)) is None
+            ):
+                raise
+        else:
+            label_id = created.get("id")
+            if not isinstance(label_id, str) or not label_id:
+                raise _label_outcome_unknown()
+            return _label_result(label_id, str(created.get("name") or name), created=True)
+    return _label_result(existing["label_id"], existing["name"], created=False)
+
+
+def _label_result(label_id: str, name: str, *, created: bool) -> dict[str, Any]:
+    return {
+        "label_id": label_id,
+        "name": name,
+        "created": created,
+        "external_effect_status": "succeeded",
+        "definitely_no_external_effect": False,
+    }
+
+
+def _label_outcome_unknown() -> GmailExtensionError:
+    return GmailExtensionError(
+        "timeout_unknown",
+        "Gmail accepted the request but its answer could not be read; the label may exist. "
+        "Running the step again is safe.",
+        ambiguous=True,
+        failure_class="provider",
+        retryable=False,
+        definitely_no_external_effect=False,
+        external_effect_status="timeout_unknown",
+    )
+
+
+def _user_label(transport: GmailTransport, name: str) -> dict[str, str] | None:
+    # Gmail label names are unique without regard to letter case.
+    wanted = name.casefold()
+    for row in _label_rows(transport):
+        if row["label_type"] == "user" and row["name"].casefold() == wanted:
+            return row
+    return None
+
+
+def _label_rows(transport: GmailTransport) -> list[dict[str, str]]:
+    rows = transport.labels().get("labels")
+    if not isinstance(rows, list) or any(not isinstance(row, Mapping) for row in rows):
+        raise GmailExtensionError("provider_unavailable", "Gmail returned invalid labels")
+    return [
+        {
+            "label_id": str(row.get("id") or ""),
+            "name": str(row.get("name") or ""),
+            "label_type": str(row.get("type") or "").lower(),
+        }
+        for row in rows
+    ]
+
+
+def _label_ids(value: Any, field: str) -> list[str]:
+    if value is None or value == "":
+        return []
+    if not isinstance(value, list) or len(value) > MAX_LABEL_CHANGES:
+        raise GmailExtensionError(
+            "invalid_payload", f"{field} must be an array of at most {MAX_LABEL_CHANGES} label IDs"
+        )
+    return list(dict.fromkeys(_label(item) for item in value))
 
 
 def delete_messages(

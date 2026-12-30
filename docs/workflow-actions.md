@@ -45,7 +45,7 @@ Result fields: `message`.
 
 ## Download Gmail attachment (`get_attachment`)
 
-Download one Gmail attachment into a workflow file artifact for later steps. Create and authorize a Gmail project connection, then select it for this step. Example: Download a selected invoice attachment and pass the resulting artifact to document extraction.
+Download one Gmail attachment into a workflow file artifact for later steps. Accepts PDF, CSV, TXT, Word, Excel, PowerPoint and image files (JPEG, PNG, GIF, WebP, HEIC, TIFF) up to 20 MiB; for any other file use Download original email. Create and authorize a Gmail project connection, then select it for this step. Example: Download a selected invoice attachment and pass the resulting artifact to document extraction.
 
 Inputs:
 
@@ -104,6 +104,61 @@ Inputs:
 - `html_body`: Optional HTML version of the body. Mail clients that show HTML display it instead of the plain text.
 
 Result fields: `message_id`, `thread_id`, `external_effect_status`, `definitely_no_external_effect`.
+
+## Download original email (`get_raw_message`)
+
+Save one complete Gmail message, with every header and attachment, as an .eml file for later steps. Create and authorize a Gmail project connection, then select it for this step. Example: Download the original of a customer email that carries photos and Word files, then pass the file to a processing step.
+
+Inputs:
+
+- `message_id`: Gmail provider message ID returned by Search Gmail messages, List mailbox changes or the New Gmail email trigger; this is not an email Message-ID header.
+
+Result fields: `email_artifact_handle`, `message_id`, `thread_id`, `label_ids`, `history_id`, `internal_date`, `size_bytes`, `sha256`.
+
+## Send complete email file (`send_raw_message`)
+
+Send one complete email from an .eml file, optionally inside an existing Gmail thread. Create and authorize a Gmail project connection that allows sending, then select it for this step. Test runs validate the email but do not send it. Example: Send a prepared reply with attachments using the thread_id of the customer email it answers.
+
+Inputs:
+
+- `email_artifact_handle`: File from an earlier step that holds one complete email in .eml format, including its To header, body and attachments. At most 35 MiB (36,700,160 bytes), the limit of the Gmail API.
+- `thread_id`: Optional Gmail thread ID to reply in. The email must also carry matching In-Reply-To, References and Subject headers, otherwise Gmail starts a new thread.
+
+Result fields: `message_id`, `thread_id`, `external_effect_status`, `definitely_no_external_effect`.
+
+## List mailbox changes (`list_mailbox_changes`)
+
+List messages added anywhere in the mailbox, including Sent, since a saved history_id. Create and authorize a Gmail project connection, then select it for this step. Example: Run on a schedule with the last saved history_id; when history_expired is true, search the mailbox again and continue from the returned history_id.
+
+Inputs:
+
+- `history_id`: Position to continue from: the history_id saved after the previous run. Take the first one from Test Gmail connection.
+- `limit`: Maximum change records to read in this page, from 1 to 500; defaults to 100.
+- `cursor`: Leave empty for the first page. For later pages, map next_cursor returned by this step and keep the same connection, history_id and limit.
+
+Result fields: `messages`, `history_id`, `next_cursor`, `history_expired`.
+
+## Create Gmail label (`create_label`)
+
+Create a Gmail label, or return the existing label with the same name. Create and authorize a Gmail project connection, then select it for this step. Example: Make sure a Support/Waiting label exists, then pass its label_id to Add or remove Gmail labels.
+
+Inputs:
+
+- `name`: Label name. Use Parent/Child for a nested label. If a label with this name already exists, the step returns it instead of failing.
+
+Result fields: `label_id`, `name`, `created`, `external_effect_status`, `definitely_no_external_effect`.
+
+## Add or remove Gmail labels (`modify_message_labels`)
+
+Add labels to selected Gmail messages, remove labels from them, or both. Create and authorize a Gmail project connection, then select it for this step. Example: Add only a Processed label and leave the messages in the Inbox.
+
+Inputs:
+
+- `message_ids`: JSON array of Gmail provider message IDs returned by search.
+- `add_label_ids`: JSON array of label IDs to add. Leave empty to add none; provide at least one label to add or remove.
+- `remove_label_ids`: JSON array of label IDs to remove. Leave empty to remove none; removing INBOX archives a message.
+
+Result fields: `results`, `external_effect_status`, `definitely_no_external_effect`.
 
 ## Search Google Drive files (`search_drive_files`)
 
