@@ -24,21 +24,41 @@ event_subscriptions:
 workflow_triggers:
   - trigger_type_id: message_received
     provider_key: flowsteward.google-workspace
-    display_name: New Gmail email
-    description: Starts the workflow for each new message in the Inbox of the chosen Gmail connection, or of every Gmail connection whose trigger is on. Messages count after a connection's first check. Enable the trigger for each connection in Gmail triggers. Use the message ID in a Gmail step to read the email or its attachments.
+    display_name: 'New Gmail email: one account'
+    description: Starts the workflow for each new message in the Inbox of one Gmail connection after its first check. Enable the trigger for that connection in Gmail triggers and copy its connection ID from there. Use the message ID in a Gmail step to read the email or its attachments.
+    event_name: google_workspace.gmail.message.received
+    config_schema:
+      type: object
+      additionalProperties: false
+      required: [connection_id]
+      properties:
+        connection_id: {type: string, title: Gmail connection ID, minLength: 1}
+        from: {type: string, title: Sender address}
+    ui_schema:
+      fields:
+        - name: connection_id
+          label: Gmail connection ID
+          widget_type: text
+          required: true
+          placeholder: Copy it from the Gmail triggers tab
+          help_text: Copy the Gmail connection ID from the Gmail triggers tab.
+        - name: from
+          label: Sender address
+          widget_type: text
+          placeholder: invoices@example.com
+          help_text: Enter the exact sender address in lowercase, or leave this blank for every sender.
+  - trigger_type_id: message_received_all_accounts
+    provider_key: flowsteward.google-workspace
+    display_name: 'New Gmail email: all accounts'
+    description: Starts the workflow for each new message in the Inbox of every Gmail connection of this project whose trigger is on in Gmail triggers, including accounts you turn on later. The workflow receives the connection ID, so it can tell the accounts apart.
     event_name: google_workspace.gmail.message.received
     config_schema:
       type: object
       additionalProperties: false
       properties:
-        connection_id: {type: string, title: Gmail connection}
         from: {type: string, title: Sender address}
     ui_schema:
       fields:
-        - name: connection_id
-          label: Gmail connection
-          widget_type: text
-          help_text: Copy the Gmail connection ID from the Gmail triggers tab, or leave this blank for every Gmail connection whose trigger is on.
         - name: from
           label: Sender address
           widget_type: text

@@ -96,12 +96,17 @@ def _mock_gmail(monkeypatch, pages=(), *, listed=(), missing=(), archived=()):
 
 def test_gmail_declares_an_opt_in_trigger_for_a_selected_connection():
     manifest = yaml.safe_load((BUNDLE_ROOT / "extension.yaml").read_text())
-    (trigger,) = manifest.get("workflow_triggers", [])
-    assert trigger["event_name"] == "google_workspace.gmail.message.received"
-    # Blank means every Gmail connection whose trigger is on.
-    assert "required" not in trigger["config_schema"]
-    assert "minLength" not in trigger["config_schema"]["properties"]["connection_id"]
-    assert trigger["event_name"] in {row["event_type"] for row in manifest["event_subscriptions"]}
+    one, every = manifest["workflow_triggers"]
+    assert one["trigger_type_id"] == "message_received"
+    assert one["config_schema"]["required"] == ["connection_id"]
+    # Listening to every account is its own choice, never a blank connection ID.
+    assert every["trigger_type_id"] == "message_received_all_accounts"
+    assert list(every["config_schema"]["properties"]) == ["from"]
+    assert [field["name"] for field in every["ui_schema"]["fields"]] == ["from"]
+    subscribed = {row["event_type"] for row in manifest["event_subscriptions"]}
+    for trigger in (one, every):
+        assert trigger["event_name"] == "google_workspace.gmail.message.received"
+        assert trigger["event_name"] in subscribed
     connections = yaml.safe_load((BUNDLE_ROOT / "contracts/connection_types.yaml").read_text())
     gmail = next(
         row
