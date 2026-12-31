@@ -418,6 +418,8 @@ def test_drive_and_sheets_static_contracts_publish_exact_boundaries() -> None:
     assert set(connections["google_sheets_account"]["capabilities"]) == set(SHEETS_OPERATION_IDS)
     assert set(policies) == {
         "get_attachment",
+        "get_raw_message",
+        "send_raw_message",
         "download_drive_file",
         "upload_drive_file",
         "read_google_sheet",
@@ -441,7 +443,7 @@ def test_drive_and_sheets_static_contracts_publish_exact_boundaries() -> None:
         "maximum_seconds": 3600,
         "headroom_seconds": 30,
     }
-    assert manifest["version"] == "0.5.0"
+    assert manifest["version"] == "0.6.0"
     write_inputs = operations["write_google_sheet"]["inputs"]
     mode = next(item for item in write_inputs if item["name"] == "mode")
     assert mode["schema"]["enum"] == ["create", "overwrite", "update"]
@@ -726,7 +728,7 @@ def test_send_email_requires_only_its_own_optional_gmail_send_scope() -> None:
         operation_id
         for operation_id, row in operations.items()
         if send_scope in row.get("required_oauth_scopes", [])
-    ] == ["send_gmail_message"]
+    ] == ["send_gmail_message", "send_raw_message"]
     effects = {row["operation_id"]: row for row in _yaml("extension.yaml")["external_effects"]}
     assert effects["send_gmail_message"] == {
         "operation_id": "send_gmail_message",

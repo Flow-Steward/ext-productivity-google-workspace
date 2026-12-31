@@ -204,22 +204,19 @@ def encode_cursor(
         "filters": dict(filters),
         "limit": int(limit),
     }
-    canonical = _canonical(payload)
+    return seal_cursor(payload)
+
+
+def seal_cursor(payload: Mapping[str, Any]) -> str:
     document = {
-        "payload": payload,
-        "signature": hmac.new(_CURSOR_HMAC_KEY, canonical, hashlib.sha256).hexdigest(),
+        "payload": dict(payload),
+        "signature": hmac.new(_CURSOR_HMAC_KEY, _canonical(payload), hashlib.sha256).hexdigest(),
     }
     return _b64(_canonical(document))
 
 
-def decode_cursor(
-    value: Any,
-    *,
-    connection_ref: str,
-    label_id: str,
-    filters: Mapping[str, Any],
-    limit: int,
-) -> str:
+def open_cursor(value: Any, expected_binding: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the payload of a cursor sealed here for exactly the same request."""
     try:
         document = json.loads(_unb64(value))
         payload = document["payload"]
@@ -233,6 +230,19 @@ def decode_cursor(
         or not hmac.compare_digest(signature, expected)
     ):
         raise GmailExtensionError("invalid_cursor", _MESSAGE_THE_GMAIL_CURSOR_IS_INVALID)
+    if any(payload.get(key) != expected_value for key, expected_value in expected_binding.items()):
+        raise GmailExtensionError("invalid_cursor", "The Gmail cursor does not match this search")
+    return payload
+
+
+def decode_cursor(
+    value: Any,
+    *,
+    connection_ref: str,
+    label_id: str,
+    filters: Mapping[str, Any],
+    limit: int,
+) -> str:
     expected_binding = {
         "v": CURSOR_VERSION,
         "domain": CURSOR_DOMAIN,
@@ -241,8 +251,7 @@ def decode_cursor(
         "filters": dict(filters),
         "limit": int(limit),
     }
-    if any(payload.get(key) != expected_value for key, expected_value in expected_binding.items()):
-        raise GmailExtensionError("invalid_cursor", "The Gmail cursor does not match this search")
+    payload = open_cursor(value, expected_binding)
     page_token = payload.get("page_token")
     if not isinstance(page_token, str) or not page_token:
         raise GmailExtensionError("invalid_cursor", _MESSAGE_THE_GMAIL_CURSOR_IS_INVALID)

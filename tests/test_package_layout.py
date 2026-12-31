@@ -7,9 +7,11 @@ BUNDLE_ROOT = Path(__file__).resolve().parents[1]
 GMAIL_MODULES = {
     "artifacts",
     "errors",
+    "history",
     "messages",
     "mutations",
     "operations",
+    "raw",
     "search",
     "send",
     "transport",

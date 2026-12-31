@@ -2,6 +2,12 @@ artifact_policies:
   - operation_id: get_attachment
     outputs:
       - {kind: artifact, value_type: artifact_handle, binding_key: attachment_artifact_handle, filename: gmail-attachment.bin, content_type: application/octet-stream, max_size_bytes: 20971520, retention_class: run_window}
+  - operation_id: get_raw_message
+    outputs:
+      - {kind: artifact, value_type: artifact_handle, binding_key: gmail_original_email, filename: gmail-message.eml, content_type: application/octet-stream, max_size_bytes: 73400320, retention_class: run_window}
+  - operation_id: send_raw_message
+    inputs:
+      - {kind: artifact, value_type: artifact_handle, binding_key: gmail_email_to_send, from_input: email_artifact_handle, max_size_bytes: 36700160}
   - operation_id: download_drive_file
     outputs:
       - {kind: artifact, value_type: artifact_handle, binding_key: drive_download_artifact, filename: drive-download.bin, content_type: application/octet-stream, max_size_bytes: 209715200, max_size_env: FS_EXTENSION_ARTIFACT_MAX_BYTES, retention_class: run_window}

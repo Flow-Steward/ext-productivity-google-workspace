@@ -20,7 +20,7 @@ connection_types:
         gmail_poll_interval_seconds: {type: integer, minimum: 30, default: 60}
         last_inbound_sync_at: {type: string}
         gmail_sync: {type: object}
-    capabilities: [test_connection, list_labels, search_messages, get_message, get_attachment, set_message_flags, move_messages, delete_messages, send_gmail_message, poll_gmail_inbox]
+    capabilities: [test_connection, list_labels, search_messages, get_message, get_attachment, set_message_flags, move_messages, delete_messages, send_gmail_message, get_raw_message, send_raw_message, list_mailbox_changes, create_label, modify_message_labels, poll_gmail_inbox]
   - connection_type_id: google_drive_account
     display_name: Google Drive account
     description: One Google account authorized only for Drive operations in this project.

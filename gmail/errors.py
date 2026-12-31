@@ -2,6 +2,7 @@ from __future__ import annotations
 
 SAFE_ERROR_CODES = frozenset(
     {
+        "artifact_input_unavailable",
         "artifact_output_unavailable",
         "attachment_not_found",
         "attachment_too_large",
@@ -14,6 +15,7 @@ SAFE_ERROR_CODES = frozenset(
         "invalid_payload",
         "label_ineligible",
         "label_list_too_large",
+        "label_name_conflict",
         "label_not_found",
         "mailbox_unusable",
         "message_not_found",
@@ -23,6 +25,7 @@ SAFE_ERROR_CODES = frozenset(
         "provider_unavailable",
         "rate_limited",
         "response_too_large",
+        "thread_not_found",
         "timeout_unknown",
     }
 )

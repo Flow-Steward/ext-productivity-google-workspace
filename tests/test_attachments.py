@@ -165,3 +165,62 @@ def test_attachment_reports_each_stage_before_it_runs(monkeypatch) -> None:
         "Downloading report.pdf from Gmail",
         "Saving report.pdf (1 KB)",
     ]
+
+
+JPEG = b"\xff\xd8\xff\xe0photo-bytes"
+HEIC = b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00"
+WEBP = b"RIFF\x00\x00\x00\x00WEBPVP8 "
+
+
+def _download(monkeypatch, filename: str, mime_type: str, data: bytes) -> dict:
+    monkeypatch.setattr(artifacts, "_output_grant_limit", lambda _payload: 1024)
+    transport = AttachmentTransport(data)
+    transport.payload["payload"]["parts"][0].update(filename=filename, mimeType=mime_type)
+    return artifacts.get_attachment(
+        transport,  # type: ignore[arg-type]
+        {},
+        {"message_id": "m1", "attachment_id": "part-1"},
+        artifact_writer=lambda _root, chunks, **_kwargs: (  # type: ignore[arg-type]
+            b"".join(chunks) and {"artifact_handle": "artifact:one"}
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("filename", "mime_type", "data"),
+    [
+        ("IMG_1.JPG", "image/jpeg", JPEG),
+        ("IMG_2.heic", "image/heic", HEIC),
+        ("shot.webp", "image/webp", WEBP),
+        ("shot.png", "image/png", b"\x89PNG\r\n\x1a\nrest"),
+        ("old.doc", "application/msword", artifacts._OLE_MAGIC),
+        (
+            "letter.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            b"PK\x03\x04rest",
+        ),
+        ("letter.docx", "application/octet-stream", b"PK\x03\x04rest"),
+        ("scan.pdf", "application/octet-stream", b"%PDF-1.7"),
+    ],
+)
+def test_photos_and_word_files_are_downloadable(monkeypatch, filename, mime_type, data) -> None:
+    result = _download(monkeypatch, filename, mime_type, data)
+    assert result["attachment_metadata"]["original_filename"] == filename
+
+
+@pytest.mark.parametrize(
+    ("filename", "mime_type", "data"),
+    [
+        ("photo.jpg", "image/jpeg", b"MZ-program"),
+        ("photo.jpg", "application/pdf", JPEG),
+        ("photo.heic", "image/heic", b"\x00\x00\x00\x18ftypqt  "),
+        ("notes.txt", "application/octet-stream", b"text"),
+        ("setup.exe", "application/octet-stream", b"MZ"),
+    ],
+)
+def test_content_that_does_not_match_its_type_is_refused(
+    monkeypatch, filename, mime_type, data
+) -> None:
+    with pytest.raises(GmailExtensionError) as error:
+        _download(monkeypatch, filename, mime_type, data)
+    assert error.value.code == "attachment_type_disallowed"

@@ -22,6 +22,21 @@ forms:
   - operation_id: send_gmail_message
     title: Send email
     fields: [{name: to, widget_type: json, required: true, help_text: "JSON array of recipient addresses, such as [\"customer@example.com\"] or [\"Ann Lee <ann@example.com>\"]. At most 100 recipients across to, cc and bcc.", placeholder: "[\"customer@example.com\"]", label: "To"}, {name: cc, widget_type: json, help_text: "Optional JSON array of copy recipient addresses.", placeholder: "[\"team@example.com\"]", label: "Cc"}, {name: bcc, widget_type: json, help_text: "Optional JSON array of blind copy recipient addresses. Other recipients do not see them.", placeholder: "[\"archive@example.com\"]", label: "Bcc"}, {name: reply_to, widget_type: text, help_text: "Optional single address that replies should go to.", placeholder: support@example.com, label: "Reply-To"}, {name: subject, widget_type: text, required: true, help_text: "Email subject, up to 500 characters, on one line.", placeholder: Order received, label: "Subject"}, {name: text_body, widget_type: textarea, required: true, help_text: "Plain-text email body. Always required so every mail client can show the email.", label: "Plain-text body"}, {name: html_body, widget_type: textarea, help_text: "Optional HTML version of the body. Mail clients that show HTML display it instead of the plain text.", label: "HTML body"}]
+  - operation_id: get_raw_message
+    title: Download original email
+    fields: [{name: message_id, widget_type: text, required: true, help_text: "Gmail provider message ID returned by Search Gmail messages, List mailbox changes or the New Gmail email trigger; this is not an email Message-ID header.", label: "Message id"}]
+  - operation_id: send_raw_message
+    title: Send complete email file
+    fields: [{name: email_artifact_handle, widget_type: text, required: true, help_text: "File from an earlier step that holds one complete email in .eml format, including its To header, body and attachments. At most 35 MiB (36,700,160 bytes), the limit of the Gmail API.", label: "Email file (.eml)"}, {name: thread_id, widget_type: text, help_text: "Optional Gmail thread ID to reply in. The email must also carry matching In-Reply-To, References and Subject headers, otherwise Gmail starts a new thread.", label: "Thread id"}]
+  - operation_id: list_mailbox_changes
+    title: List mailbox changes
+    fields: [{name: history_id, widget_type: text, required: true, help_text: "Position to continue from: the history_id saved after the previous run. Take the first one from Test Gmail connection.", label: "History id"}, {name: limit, widget_type: number, help_text: "Maximum change records to read in this page, from 1 to 500; defaults to 100.", label: "Limit"}, {name: cursor, widget_type: text, help_text: "Leave empty for the first page. For later pages, map next_cursor returned by this step and keep the same connection, history_id and limit.", label: "Cursor"}]
+  - operation_id: create_label
+    title: Create Gmail label
+    fields: [{name: name, widget_type: text, required: true, help_text: "Label name. Use Parent/Child for a nested label. If a label with this name already exists, the step returns it instead of failing.", placeholder: "Support/Waiting", label: "Label name"}]
+  - operation_id: modify_message_labels
+    title: Add or remove Gmail labels
+    fields: [{name: message_ids, widget_type: json, required: true, help_text: "JSON array of Gmail provider message IDs returned by search.", placeholder: "[\"<message_id from search>\"]", label: "Message ids"}, {name: add_label_ids, widget_type: json, help_text: "JSON array of label IDs to add. Leave empty to add none; provide at least one label to add or remove.", placeholder: "[\"<label_id from List Gmail labels>\"]", label: "Labels to add"}, {name: remove_label_ids, widget_type: json, help_text: "JSON array of label IDs to remove. Leave empty to remove none; removing INBOX archives a message.", placeholder: "[\"INBOX\"]", label: "Labels to remove"}]
   - operation_id: search_drive_files
     title: Search Google Drive files
     fields:

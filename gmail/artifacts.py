@@ -36,8 +36,39 @@ _ALLOWED_TYPES = {
         "application/x-msexcel",
     },
     ".xlsx": {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
+    ".doc": {"application/msword"},
+    ".docx": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
+    ".ppt": {"application/vnd.ms-powerpoint"},
+    ".pptx": {"application/vnd.openxmlformats-officedocument.presentationml.presentation"},
+    ".jpg": {"image/jpeg", "image/jpg", "image/pjpeg"},
+    ".jpeg": {"image/jpeg", "image/jpg", "image/pjpeg"},
+    ".png": {"image/png", "image/x-png"},
+    ".gif": {"image/gif"},
+    ".webp": {"image/webp"},
+    ".heic": {"image/heic", "image/heif"},
+    ".heif": {"image/heic", "image/heif"},
+    ".tif": {"image/tiff"},
+    ".tiff": {"image/tiff"},
 }
 _OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+_ZIP_MAGIC = b"PK\x03\x04"
+_SIGNATURES: dict[str, tuple[bytes, ...]] = {
+    ".pdf": (b"%PDF-",),
+    ".xls": (_OLE_MAGIC,),
+    ".doc": (_OLE_MAGIC,),
+    ".ppt": (_OLE_MAGIC,),
+    ".xlsx": (_ZIP_MAGIC,),
+    ".docx": (_ZIP_MAGIC,),
+    ".pptx": (_ZIP_MAGIC,),
+    ".jpg": (b"\xff\xd8\xff",),
+    ".jpeg": (b"\xff\xd8\xff",),
+    ".png": (b"\x89PNG\r\n\x1a\n",),
+    ".gif": (b"GIF87a", b"GIF89a"),
+    ".tif": (b"II*\x00", b"MM\x00*"),
+    ".tiff": (b"II*\x00", b"MM\x00*"),
+}
+_HEIF_BRANDS = frozenset({b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1"})
+_TEXT_SUFFIXES = frozenset({".csv", ".txt"})
 
 
 def get_attachment(
@@ -114,16 +145,16 @@ def get_attachment(
     }
 
 
-def _output_grant_limit(payload: dict[str, Any]) -> int:
+def _output_grant_limit(payload: dict[str, Any], binding_key: str = BINDING_KEY) -> int:
     try:
-        descriptor = find_artifact_descriptor(payload, binding_key=BINDING_KEY, role="output")
+        descriptor = find_artifact_descriptor(payload, binding_key=binding_key, role="output")
         access = descriptor.get("access")
         if not isinstance(access, dict):
             raise ArtifactAccessError("missing access")
         max_size = access.get("max_size_bytes")
         if (
             descriptor.get("role") != "output"
-            or descriptor.get("binding_key") != BINDING_KEY
+            or descriptor.get("binding_key") != binding_key
             or descriptor.get("content_type") != GRANT_CONTENT_TYPE
             or access.get("transport") != "presigned_url"
             or access.get("mode") not in {"write", "read_write"}
@@ -169,14 +200,19 @@ def _validate_decoded_stream(
     max_bytes: int,
 ) -> tuple[str, int]:
     suffix = next((item for item in _ALLOWED_TYPES if filename.lower().endswith(item)), "")
-    if not suffix or content_type not in _ALLOWED_TYPES[suffix]:
+    # Many mail programs label every attachment application/octet-stream. That is accepted
+    # where the file's own first bytes prove its type, which plain text has none of.
+    if not suffix or (
+        content_type not in _ALLOWED_TYPES[suffix]
+        and (content_type != GRANT_CONTENT_TYPE or suffix in _TEXT_SUFFIXES)
+    ):
         raise GmailExtensionError(
             "attachment_type_disallowed", _MESSAGE_ATTACHMENT_TYPE_IS_NOT_ALLOWED
         )
     digest = hashlib.sha256()
     decoded_size = 0
     prefix = bytearray()
-    text_decoder = codecs.getincrementaldecoder("utf-8")() if suffix in {".csv", ".txt"} else None
+    text_decoder = codecs.getincrementaldecoder("utf-8")() if suffix in _TEXT_SUFFIXES else None
     try:
         for chunk in _iter_decoded_base64url(encoded, max_bytes):
             digest.update(chunk)
@@ -193,21 +229,26 @@ def _validate_decoded_stream(
         raise GmailExtensionError(
             "attachment_type_disallowed", _MESSAGE_ATTACHMENT_TYPE_IS_NOT_ALLOWED
         ) from exc
-    valid = {
-        ".pdf": bytes(prefix).startswith(b"%PDF-"),
-        ".xls": bytes(prefix).startswith(_OLE_MAGIC),
-        ".xlsx": bytes(prefix).startswith(b"PK\x03\x04"),
-        ".csv": True,
-        ".txt": True,
-    }[suffix]
-    if not valid:
+    if not _has_signature(suffix, bytes(prefix)):
         raise GmailExtensionError(
             "attachment_type_disallowed", _MESSAGE_ATTACHMENT_TYPE_IS_NOT_ALLOWED
         )
     return digest.hexdigest(), decoded_size
 
 
-def _iter_decoded_base64url(encoded: str, max_bytes: int):
+def _has_signature(suffix: str, prefix: bytes) -> bool:
+    if suffix in _TEXT_SUFFIXES:
+        return True
+    if suffix == ".webp":
+        return prefix.startswith(b"RIFF") and prefix[8:12] == b"WEBP"
+    if suffix in {".heic", ".heif"}:
+        return prefix[4:8] == b"ftyp" and prefix[8:12] in _HEIF_BRANDS
+    return prefix.startswith(_SIGNATURES[suffix])
+
+
+def _iter_decoded_base64url(
+    encoded: str, max_bytes: int, *, too_large_code: str = "attachment_too_large"
+):
     text = str(encoded or "")
     chunk_chars = 64 * 1024
     decoded_size = 0
@@ -222,9 +263,7 @@ def _iter_decoded_base64url(encoded: str, max_bytes: int):
             )
             decoded_size += len(decoded)
             if decoded_size > max_bytes:
-                raise GmailExtensionError(
-                    "attachment_too_large", "The Gmail attachment is too large"
-                )
+                raise GmailExtensionError(too_large_code, "The Gmail content is too large")
             if decoded:
                 yield decoded
     except ValueError as exc:

@@ -30,6 +30,13 @@ OPERATION_FIELDS = {
     "send_gmail_message": frozenset(
         {"connection_ref", "to", "cc", "bcc", "reply_to", "subject", "text_body", "html_body"}
     ),
+    "get_raw_message": frozenset({"connection_ref", "message_id"}),
+    "send_raw_message": frozenset({"connection_ref", "email_artifact_handle", "thread_id"}),
+    "list_mailbox_changes": frozenset({"connection_ref", "history_id", "limit", "cursor"}),
+    "create_label": frozenset({"connection_ref", "name"}),
+    "modify_message_labels": frozenset(
+        {"connection_ref", "message_ids", "add_label_ids", "remove_label_ids"}
+    ),
 }
 REQUIRED_FIELDS = {
     "test_connection": frozenset({"connection_ref"}),
@@ -43,9 +50,22 @@ REQUIRED_FIELDS = {
     ),
     "delete_messages": frozenset({"connection_ref", "message_ids"}),
     "send_gmail_message": frozenset({"connection_ref", "to", "subject", "text_body"}),
+    "get_raw_message": frozenset({"connection_ref", "message_id"}),
+    "send_raw_message": frozenset({"connection_ref", "email_artifact_handle"}),
+    "list_mailbox_changes": frozenset({"connection_ref", "history_id"}),
+    "create_label": frozenset({"connection_ref", "name"}),
+    "modify_message_labels": frozenset({"connection_ref", "message_ids"}),
 }
 MUTATIONS = frozenset(
-    {"set_message_flags", "move_messages", "delete_messages", "send_gmail_message"}
+    {
+        "set_message_flags",
+        "move_messages",
+        "delete_messages",
+        "send_gmail_message",
+        "send_raw_message",
+        "create_label",
+        "modify_message_labels",
+    }
 )
 
 

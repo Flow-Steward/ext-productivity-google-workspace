@@ -106,7 +106,7 @@ actions:
     parameters: [{name: connection_ref, type: connection_ref, required: true, description: "Select the saved project connection for this operation. Credentials belong in the connection, not in the step input."}, {name: message_id, type: string, required: true, description: "Gmail provider message ID returned by Search Gmail messages; this is not an email Message-ID header."}, {name: attachment_id, type: string, required: true, description: "Attachment ID from the selected message's attachment metadata. Use it with that same message_id."}]
     result_fields: [attachment_artifact_handle, attachment_metadata]
     error_codes: [invalid_payload, invalid_connection, authorization_required, gmail_api_disabled, rate_limited, provider_unavailable, network_failure, message_not_found, attachment_not_found, attachment_too_large, attachment_type_disallowed, artifact_output_unavailable, response_too_large, internal_error]
-    description: "Download one Gmail attachment into a workflow file artifact for later steps. Create and authorize a Gmail project connection, then select it for this step. Example: Download a selected invoice attachment and pass the resulting artifact to document extraction."
+    description: "Download one Gmail attachment into a workflow file artifact for later steps. Accepts PDF, CSV, TXT, Word, Excel, PowerPoint and image files (JPEG, PNG, GIF, WebP, HEIC, TIFF) up to 20 MiB; for any other file use Download original email. Create and authorize a Gmail project connection, then select it for this step. Example: Download a selected invoice attachment and pass the resulting artifact to document extraction."
   - action_id: set_message_flags
     title: "Set Gmail read and starred flags"
     required_scopes: [extension:invoke]
@@ -155,6 +155,62 @@ actions:
     result_fields: [message_id, thread_id, external_effect_status, definitely_no_external_effect]
     error_codes: [invalid_payload, invalid_connection, authorization_required, gmail_api_disabled, mailbox_unusable, rate_limited, provider_unavailable, network_failure, timeout_unknown, internal_error]
     description: "Send one plain-text email, optionally with an HTML version, from the selected Gmail account. Create and authorize a Gmail project connection that allows sending, then select it for this step. Test runs validate the email but do not send it. Example: Send an order confirmation to [\"customer@example.com\"] with subject \"Order received\"."
+  - action_id: get_raw_message
+    title: Download original email
+    required_scopes: [extension:invoke, artifact:write]
+    handler: {mode: extension}
+    mutates_platform: false
+    workflow_visible: true
+    parameters: [{name: connection_ref, type: connection_ref, required: true, description: "Select the saved project connection for this operation. Credentials belong in the connection, not in the step input."}, {name: message_id, type: string, required: true, description: "Gmail provider message ID returned by Search Gmail messages, List mailbox changes or the New Gmail email trigger; this is not an email Message-ID header."}]
+    result_fields: [email_artifact_handle, message_id, thread_id, label_ids, history_id, internal_date, size_bytes, sha256]
+    error_codes: [invalid_payload, invalid_connection, authorization_required, gmail_api_disabled, rate_limited, provider_unavailable, network_failure, message_not_found, message_too_large, artifact_output_unavailable, response_too_large, internal_error]
+    description: "Save one complete Gmail message, with every header and attachment, as an .eml file for later steps. Create and authorize a Gmail project connection, then select it for this step. Example: Download the original of a customer email that carries photos and Word files, then pass the file to a processing step."
+  - action_id: send_raw_message
+    title: Send complete email file
+    required_scopes: [extension:invoke, artifact:read]
+    handler: {mode: extension}
+    command_type: invoke_extension_action
+    mutates_platform: true
+    workflow_visible: true
+    test_mode_behavior: suppress
+    parameters: [{name: connection_ref, type: connection_ref, required: true, description: "Select the saved project connection for this operation. Credentials belong in the connection, not in the step input."}, {name: email_artifact_handle, type: artifact_handle, required: true, description: "File from an earlier step that holds one complete email in .eml format, including its To header, body and attachments. At most 35 MiB (36,700,160 bytes), the limit of the Gmail API."}, {name: thread_id, type: string, required: false, description: "Optional Gmail thread ID to reply in. The email must also carry matching In-Reply-To, References and Subject headers, otherwise Gmail starts a new thread."}]
+    result_fields: [message_id, thread_id, external_effect_status, definitely_no_external_effect]
+    error_codes: [invalid_payload, invalid_connection, authorization_required, gmail_api_disabled, mailbox_unusable, rate_limited, provider_unavailable, network_failure, thread_not_found, message_too_large, artifact_input_unavailable, timeout_unknown, internal_error]
+    description: "Send one complete email from an .eml file, optionally inside an existing Gmail thread. Create and authorize a Gmail project connection that allows sending, then select it for this step. Test runs validate the email but do not send it. Example: Send a prepared reply with attachments using the thread_id of the customer email it answers."
+  - action_id: list_mailbox_changes
+    title: List mailbox changes
+    required_scopes: [extension:invoke]
+    handler: {mode: extension}
+    mutates_platform: false
+    workflow_visible: true
+    parameters: [{name: connection_ref, type: connection_ref, required: true, description: "Select the saved project connection for this operation. Credentials belong in the connection, not in the step input."}, {name: history_id, type: string, required: true, description: "Position to continue from: the history_id saved after the previous run. Take the first one from Test Gmail connection."}, {name: limit, type: integer, required: false, description: "Maximum change records to read in this page, from 1 to 500; defaults to 100."}, {name: cursor, type: string, required: false, description: "Leave empty for the first page. For later pages, map next_cursor returned by this step and keep the same connection, history_id and limit."}]
+    result_fields: [messages, history_id, next_cursor, history_expired]
+    error_codes: [invalid_payload, invalid_connection, invalid_cursor, authorization_required, gmail_api_disabled, mailbox_unusable, rate_limited, provider_unavailable, network_failure, response_too_large, internal_error]
+    description: "List messages added anywhere in the mailbox, including Sent, since a saved history_id. Create and authorize a Gmail project connection, then select it for this step. Example: Run on a schedule with the last saved history_id; when history_expired is true, search the mailbox again and continue from the returned history_id."
+  - action_id: create_label
+    title: Create Gmail label
+    required_scopes: [extension:invoke]
+    handler: {mode: extension}
+    command_type: invoke_extension_action
+    mutates_platform: true
+    workflow_visible: true
+    test_mode_behavior: suppress
+    parameters: [{name: connection_ref, type: connection_ref, required: true, description: "Select the saved project connection for this operation. Credentials belong in the connection, not in the step input."}, {name: name, type: string, required: true, description: "Label name. Use Parent/Child for a nested label. If a label with this name already exists, the step returns it instead of failing."}]
+    result_fields: [label_id, name, created, external_effect_status, definitely_no_external_effect]
+    error_codes: [invalid_payload, invalid_connection, authorization_required, gmail_api_disabled, rate_limited, provider_unavailable, network_failure, label_name_conflict, response_too_large, timeout_unknown, internal_error]
+    description: "Create a Gmail label, or return the existing label with the same name. Create and authorize a Gmail project connection, then select it for this step. Example: Make sure a Support/Waiting label exists, then pass its label_id to Add or remove Gmail labels."
+  - action_id: modify_message_labels
+    title: Add or remove Gmail labels
+    required_scopes: [extension:invoke]
+    handler: {mode: extension}
+    command_type: invoke_extension_action
+    mutates_platform: true
+    workflow_visible: true
+    test_mode_behavior: suppress
+    parameters: [{name: connection_ref, type: connection_ref, required: true, description: "Select the saved project connection for this operation. Credentials belong in the connection, not in the step input."}, {name: message_ids, type: array, required: true, description: "JSON array of Gmail provider message IDs returned by search."}, {name: add_label_ids, type: array, required: false, description: "JSON array of label IDs to add. Leave empty to add none; provide at least one label to add or remove."}, {name: remove_label_ids, type: array, required: false, description: "JSON array of label IDs to remove. Leave empty to remove none; removing INBOX archives a message."}]
+    result_fields: [results, external_effect_status, definitely_no_external_effect]
+    error_codes: [invalid_payload, invalid_connection, authorization_required, gmail_api_disabled, rate_limited, provider_unavailable, network_failure, label_not_found, label_ineligible, response_too_large, timeout_unknown, internal_error]
+    description: "Add labels to selected Gmail messages, remove labels from them, or both. Create and authorize a Gmail project connection, then select it for this step. Example: Add only a Processed label and leave the messages in the Inbox."
   - action_id: search_drive_files
     title: Search Google Drive files
     required_scopes: [extension:invoke]

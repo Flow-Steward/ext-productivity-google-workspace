@@ -5,8 +5,16 @@ from typing import Any
 
 from .artifacts import get_attachment
 from .errors import SAFE_ERROR_CODES, GmailExtensionError
+from .history import list_mailbox_changes
 from .messages import parse_message
-from .mutations import delete_messages, move_messages, set_message_flags
+from .mutations import (
+    create_label,
+    delete_messages,
+    modify_message_labels,
+    move_messages,
+    set_message_flags,
+)
+from .raw import get_raw_message, send_raw_message
 from .search import compile_query, normalized_filters, search_messages
 from .send import send_gmail_message
 from .transport import GmailTransport
@@ -87,7 +95,9 @@ def handle_payload(
         operation_id, operation_input = validated_envelope(payload)
         test_mode = bool(mapping(payload.get("runtime_context")).get("test_mode"))
         if operation_id in MUTATIONS and test_mode:
-            result = _dispatch_mutation(None, operation_id, operation_input, test_mode=True)
+            result = _dispatch_mutation(
+                None, payload, operation_id, operation_input, test_mode=True
+            )
         else:
             token = access_token(payload, connection_ref=str(operation_input["connection_ref"]))
             transport = transport_factory(token)
@@ -164,11 +174,16 @@ def _dispatch(
         }
     if operation_id == "get_attachment":
         return get_attachment(transport, root, operation_input)
-    return _dispatch_mutation(transport, operation_id, operation_input, test_mode=test_mode)
+    if operation_id == "get_raw_message":
+        return get_raw_message(transport, root, operation_input)
+    if operation_id == "list_mailbox_changes":
+        return list_mailbox_changes(transport, operation_input)
+    return _dispatch_mutation(transport, root, operation_id, operation_input, test_mode=test_mode)
 
 
 def _dispatch_mutation(
     transport: GmailTransport | None,
+    root: dict[str, Any],
     operation_id: str,
     operation_input: dict[str, Any],
     *,
@@ -182,6 +197,12 @@ def _dispatch_mutation(
         return delete_messages(transport, operation_input, test_mode=test_mode)  # type: ignore[arg-type]
     if operation_id == "send_gmail_message":
         return send_gmail_message(transport, operation_input, test_mode=test_mode)
+    if operation_id == "send_raw_message":
+        return send_raw_message(transport, root, operation_input, test_mode=test_mode)
+    if operation_id == "modify_message_labels":
+        return modify_message_labels(transport, operation_input, test_mode=test_mode)  # type: ignore[arg-type]
+    if operation_id == "create_label":
+        return create_label(transport, operation_input, test_mode=test_mode)
     raise GmailExtensionError("invalid_payload", "Unknown Gmail operation")
 
 
