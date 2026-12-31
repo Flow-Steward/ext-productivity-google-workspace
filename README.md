@@ -315,7 +315,7 @@ labels it accepts `INBOX`, `UNREAD`, `STARRED`, `IMPORTANT`, `SPAM`, `TRASH` and
 
 1. Connect a Gmail account in the **Gmail** tab.
 2. Open **Gmail triggers** and select the account. In an enabled workflow, add one of these triggers:
-   - **New Gmail email: one account** starts the workflow for a single account. Enter the connection ID displayed on the tab.
+   - **New Gmail email: one account** starts the workflow for a single account. Select the account in the list. An older Flow Steward release shows a text field instead: enter the connection ID displayed on the tab.
    - **New Gmail email: all accounts** starts the workflow for every Gmail account that is on, including accounts you turn on later.
 
    Leave the sender blank to accept mail from any sender. One of the two is enough for a workflow: **all accounts** already includes every single account.

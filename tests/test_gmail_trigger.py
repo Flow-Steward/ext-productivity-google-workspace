@@ -99,6 +99,10 @@ def test_gmail_declares_an_opt_in_trigger_for_a_selected_connection():
     one, every = manifest["workflow_triggers"]
     assert one["trigger_type_id"] == "message_received"
     assert one["config_schema"]["required"] == ["connection_id"]
+    account = one["ui_schema"]["fields"][0]
+    assert account["name"] == "connection_id"
+    assert account["widget_type"] == "project_connection"
+    assert account["connection_type_ids"] == ["google_gmail_account"]
     # Listening to every account is its own choice, never a blank connection ID.
     assert every["trigger_type_id"] == "message_received_all_accounts"
     assert list(every["config_schema"]["properties"]) == ["from"]
